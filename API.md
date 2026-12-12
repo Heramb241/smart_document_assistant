@@ -66,9 +66,15 @@ cleanup_stuck() -> int
 ### `core/vectorstore.py`
 ```text
 load_index(embeddings) -> FAISS | None
-add_chunks(chunks: list[Document], ids: list[str]) -> None   # atomic save
-delete_chunks(ids: list[str]) -> None
-get_retriever(doc_ids: list[str], k: int) -> BaseRetriever
+add_chunks(chunks: list[Document], ids: list[str],
+           settings: Settings | None = None,
+           on_progress: Callable[[float], None] | None = None) -> None
+    # embeds in batches, then saves atomically. on_progress gets 0-1
+    # raises EmbeddingMismatchError, ProviderUnavailableError
+delete_chunks(ids: list[str]) -> None                        # unknown ids are ignored
+get_retriever(doc_ids: list[str], k: int,
+              settings: Settings | None = None) -> BaseRetriever
+    # raises EmbeddingMismatchError if the model differs or the index is missing
 index_embed_model() -> str | None                            # from meta.json
 ```
 
@@ -112,7 +118,7 @@ ChatTurn: { role: "user" | "assistant", content: str }
 | `FileTooLargeError` | Over MAX_FILE_MB | "is larger than 50 MB" |
 | `NoTextError` | Empty extraction | "No readable text found…" |
 | `ProviderUnavailableError` | Connection refused / timeout, model not pulled, model name not set | The exception's own message: "Can't reach Ollama…", "Ollama took too long…", "Ollama doesn't have the model…", "Set … in your .env file." |
-| `EmbeddingMismatchError` | Settings model ≠ index model | "Re-index to keep searching." |
+| `EmbeddingMismatchError` | Settings model ≠ index model, or the index is missing | "Re-index to keep searching." |
 
 ## 5. External APIs
 

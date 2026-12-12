@@ -93,6 +93,7 @@ smart-doc-assistant/
 │   ├── test_config.py
 │   ├── test_smoke.py
 │   ├── test_providers.py
+│   ├── test_vectorstore.py
 │   ├── test_loaders.py
 │   ├── test_ingest.py
 │   ├── test_registry.py
