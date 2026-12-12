@@ -4,8 +4,8 @@ import logging
 
 import streamlit as st
 
-from core import docs, ingest, qa
-from core.config import get_settings
+from core import docs, ingest, providers, qa
+from core.config import Settings, get_settings
 from core.errors import (
     EmbeddingMismatchError,
     FileTooLargeError,
@@ -29,6 +29,8 @@ SOMETHING_WRONG = "Something went wrong. Try again."
 NO_SELECTION = "Select at least one document to search."
 CHAT_PLACEHOLDER = "Ask anything about your documents"
 MARKDOWN_CHARS = set("\\`*_{}[]<>()#+-.!|~$")
+MAX_TOP_K = 10
+MODEL_LIST_TTL_S = 30
 
 
 def empty_state(msg: str) -> None:
@@ -220,3 +222,103 @@ def clear_chat_button() -> None:
 def _escape(text: str) -> str:
     """Show document text as plain text, so it can't add links or images."""
     return "".join(f"\\{char}" if char in MARKDOWN_CHARS else char for char in text)
+
+
+def settings_panel() -> None:
+    """Pick the models, top-k and temperature. Applies to this browser session."""
+    current = state.settings_override() or get_settings()
+    with st.expander("Settings"):
+        pulled = _pulled_models(current.ollama_base_url)
+        chat_model = _model_select("Chat model", current.ollama_chat_model, pulled)
+        embed_model = _model_select(
+            "Embedding model", current.ollama_embed_model, pulled
+        )
+        top_k = st.slider(
+            "Passages per answer (top-k)",
+            min_value=1,
+            max_value=max(MAX_TOP_K, current.top_k),
+            value=current.top_k,
+        )
+        temperature = st.slider(
+            "Temperature", min_value=0.0, max_value=1.0, value=current.temperature
+        )
+        chosen = current.model_copy(
+            update={
+                "ollama_chat_model": chat_model,
+                "ollama_embed_model": embed_model,
+                "top_k": top_k,
+                "temperature": temperature,
+            }
+        )
+        if chosen != current:
+            state.set_settings_override(chosen)
+            _check_models(chosen)
+
+
+def _pulled_models(base_url: str) -> list[str]:
+    """Return the pulled models, or show an error and return an empty list."""
+    try:
+        return _cached_models(base_url)
+    except ProviderUnavailableError as error:
+        show_error(error)
+        return []
+
+
+@st.cache_data(ttl=MODEL_LIST_TTL_S, show_spinner=False)
+def _cached_models(base_url: str) -> list[str]:
+    return providers.list_models(
+        get_settings().model_copy(update={"ollama_base_url": base_url})
+    )
+
+
+def _model_select(label: str, current: str, pulled: list[str]) -> str:
+    """Selectbox of pulled models. Other names can be typed in."""
+    short = providers.short_model_name(current)
+    options = pulled if short in pulled or not short else [short, *pulled]
+    choice = st.selectbox(
+        label,
+        options,
+        index=options.index(short) if short else None,
+        accept_new_options=True,
+        placeholder="Pick or type a model name",
+    )
+    # Keep "model:latest" from .env as it was, so it doesn't count as a change.
+    return current if choice == short else choice or ""
+
+
+def _check_models(settings: Settings) -> None:
+    """Show an error if Ollama is down or a chosen model isn't pulled."""
+    _cached_models.clear()
+    try:
+        providers.check_provider(settings)
+    except Exception as error:
+        show_error(error)
+
+
+def reindex_prompt() -> None:
+    """Warn when the index doesn't match the embedding model, and offer a re-index."""
+    settings = state.settings_override() or get_settings()
+    try:
+        if not ingest.needs_reindex(settings):
+            return
+    except Exception as error:
+        show_error(error)
+        return
+    st.warning(MISMATCH)
+    if st.button("Re-index all", type="primary"):
+        _reindex(settings)
+
+
+def _reindex(settings: Settings) -> None:
+    bar = st.progress(0.0, text="Re-indexing…")
+
+    def report(step: str, fraction: float) -> None:
+        bar.progress(min(fraction, 1.0), text=f"Re-indexing: {step}")
+
+    try:
+        ingest.reindex_all(report, settings)
+    except Exception as error:
+        bar.empty()
+        show_error(error)
+        return
+    st.rerun()

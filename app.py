@@ -13,6 +13,8 @@ from ui.components import (
     clear_chat_button,
     doc_list,
     no_documents,
+    reindex_prompt,
+    settings_panel,
     upload_panel,
 )
 
@@ -45,12 +47,13 @@ with st.sidebar:
     documents = registry.list_documents()
     doc_list(documents)
     st.divider()
-    st.expander("Settings")
+    settings_panel()
 
 st.title("Smart Document Assistant")
 if not any(doc.status == "ready" for doc in documents):
     no_documents()
 else:
+    reindex_prompt()
     clear_chat_button()
     chat_history_view()
     if question := st.chat_input(CHAT_PLACEHOLDER):

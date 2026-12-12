@@ -57,7 +57,7 @@ def get_embeddings(settings: Settings) -> Embeddings:
 def embed_model_id(settings: Settings) -> str:
     """Return the id stored with the index, e.g. "ollama:bge-m3"."""
     model = _require_model(settings.ollama_embed_model, "OLLAMA_EMBED_MODEL")
-    return f"ollama:{model}"
+    return f"ollama:{short_model_name(model)}"
 
 
 def check_provider(settings: Settings) -> None:
@@ -66,20 +66,29 @@ def check_provider(settings: Settings) -> None:
         _require_model(settings.ollama_chat_model, "OLLAMA_CHAT_MODEL"),
         _require_model(settings.ollama_embed_model, "OLLAMA_EMBED_MODEL"),
     )
+    pulled = list_models(settings)
+    for model in models:
+        if short_model_name(model) not in pulled:
+            raise ProviderUnavailableError(
+                f"Ollama doesn't have the model {model}. "
+                f"Pull it with `ollama pull {model}`."
+            )
+
+
+def list_models(settings: Settings) -> list[str]:
+    """Return the names of the models pulled in Ollama, sorted.
+
+    Raises ProviderUnavailableError if Ollama can't be reached.
+    """
     with provider_errors(settings):
         response = httpx.get(
             f"{settings.ollama_base_url.rstrip('/')}/api/tags",
             timeout=CHECK_TIMEOUT_S,
         )
         response.raise_for_status()
-    pulled = {model["name"] for model in response.json()["models"]}
-    for model in models:
-        # Ollama lists "bge-m3" as "bge-m3:latest".
-        if not pulled & {model, f"{model}:latest"}:
-            raise ProviderUnavailableError(
-                f"Ollama doesn't have the model {model}. "
-                f"Pull it with `ollama pull {model}`."
-            )
+    return sorted(
+        {short_model_name(model["name"]) for model in response.json()["models"]}
+    )
 
 
 @contextmanager
@@ -106,3 +115,8 @@ def _require_model(name: str, env_var: str) -> str:
     if not name:
         raise ProviderUnavailableError(f"Set {env_var} in your .env file.")
     return name
+
+
+def short_model_name(model: str) -> str:
+    """Drop the default tag. Ollama lists "bge-m3" as "bge-m3:latest"."""
+    return model.removesuffix(":latest")

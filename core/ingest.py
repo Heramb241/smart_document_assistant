@@ -103,6 +103,17 @@ def reindex_all(
     return len(records)
 
 
+def needs_reindex(settings: Settings | None = None) -> bool:
+    """Return True if ready documents can't be searched with these settings.
+
+    That is when the index was built with another embedding model, or is missing.
+    """
+    settings = settings or get_settings()
+    if not any(doc.status == "ready" for doc in registry.list_documents()):
+        return False
+    return vectorstore.index_embed_model() != embed_model_id(settings)
+
+
 def cleanup_stuck() -> int:
     """Clean up documents left in "processing" by a crash. Return the count.
 

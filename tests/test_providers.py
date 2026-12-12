@@ -118,3 +118,15 @@ def test_server_errors_are_retried_twice(
         assert client.get("http://localhost").status_code == expected
     assert slept == waits
     assert next(left, None) is None
+
+
+def test_list_models_drops_the_default_tag(
+    monkeypatch: pytest.MonkeyPatch, settings: Settings
+) -> None:
+    fake_get(monkeypatch, tags("llama3:latest", "bge-m3", "qwen2.5:7b"))
+    assert providers.list_models(settings) == ["bge-m3", "llama3", "qwen2.5:7b"]
+
+
+def test_embed_model_id_ignores_the_default_tag(settings: Settings) -> None:
+    tagged = settings.model_copy(update={"ollama_embed_model": "embed:latest"})
+    assert providers.embed_model_id(tagged) == providers.embed_model_id(settings)
