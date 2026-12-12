@@ -109,4 +109,4 @@ Row-level security: not applicable to SQLite. Enforced in `registry.py` when mul
 
 - Back up = copy the whole `data/` folder while the app is stopped.
 - If the FAISS index is lost or corrupt but `data/uploads/` and `app.db` survive, run **Re-index all** to rebuild it.
-- Index writes go to `data/index_tmp/` and are swapped in after success, so a crash leaves the previous index intact.
+- Index writes go to `data/index_tmp/` and are swapped in after success, so a crash leaves the previous index intact. During the swap the previous index sits in `data/index_old/`, and the app restores it if the swap didn't finish.

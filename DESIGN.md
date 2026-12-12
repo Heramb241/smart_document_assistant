@@ -48,7 +48,7 @@ Dark mode: let Streamlit's built-in dark theme handle it. Don't hardcode colors 
 | `upload_panel()` | `st.file_uploader` (multiple) + `st.status` | Shows step-by-step progress per file |
 | `doc_list()` | `st.checkbox` per doc + small delete button | Shows name, pages, date in `st.caption` |
 | `chat_message()` | `st.chat_message` | User and assistant roles |
-| `source_list(sources)` | `st.expander("Sources (3)")` containing one block per source | Format: **file.pdf, p. 12** then snippet |
+| `source_list(sources)` | `st.expander("Sources (3)")` containing one block per source | Format: **file.pdf, p. 12** then snippet. DOCX, TXT and MD show the file name only |
 | `settings_panel()` | `st.expander("Settings")` with selectbox, sliders | Models, top-k, temperature |
 | `empty_state(msg)` | `st.info` | Short, one sentence, tells the next action |
 

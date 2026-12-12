@@ -1,5 +1,7 @@
 """Tests for core/providers.py. No Ollama needed."""
 
+import time
+
 import httpx
 import pytest
 from langchain_ollama import ChatOllama, OllamaEmbeddings
@@ -95,3 +97,24 @@ def test_refused_model_call_is_mapped(settings: Settings) -> None:
         providers.provider_errors(offline),
     ):
         providers.get_embeddings(offline).embed_query("hello")
+
+
+@pytest.mark.parametrize(
+    ("answers", "expected", "waits"),
+    [([500, 503, 200], 200, [1, 2]), ([500] * 3, 500, [1, 2]), ([404], 404, [])],
+)
+def test_server_errors_are_retried_twice(
+    monkeypatch: pytest.MonkeyPatch, answers: list[int], expected: int, waits: list[int]
+) -> None:
+    left = iter(answers)
+    slept: list[int] = []
+
+    def answer(self: httpx.HTTPTransport, request: httpx.Request) -> httpx.Response:
+        return httpx.Response(next(left))
+
+    monkeypatch.setattr(httpx.HTTPTransport, "handle_request", answer)
+    monkeypatch.setattr(time, "sleep", slept.append)
+    with httpx.Client(transport=providers.RetryTransport()) as client:
+        assert client.get("http://localhost").status_code == expected
+    assert slept == waits
+    assert next(left, None) is None

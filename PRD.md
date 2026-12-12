@@ -45,7 +45,7 @@
 ### 5.1 Document ingestion
 - FR-1: Accept PDF, DOCX, TXT, MD. Reject other types with a clear message.
 - FR-2: Max file size: 50 MB per file (configurable). **[Assumption]**
-- FR-3: Extract text with page numbers (PDF) or section/paragraph position (others).
+- FR-3: Extract text with page numbers (PDF). Other types have no page and are cited by file name only.
 - FR-4: Split text into overlapping chunks (default ~1000 characters, ~150 overlap; configurable).
 - FR-5: Create embeddings and store them in a FAISS index on disk.
 - FR-6: Detect duplicate uploads by file hash and skip re-processing.

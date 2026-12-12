@@ -1,0 +1,2 @@
+# Keep sample files byte for byte. Line ending changes break the PDFs.
+tests/fixtures/* -text

@@ -7,7 +7,7 @@
 - All public functions have type hints and docstrings.
 - Inputs validated at the start of each function.
 - Errors are raised as exceptions from `core/errors.py`. No returning `None` to mean "failed".
-- Long-running work reports progress through an optional `on_progress: Callable[[str, float], None]` callback (step name, 0–1).
+- Long-running work reports progress through an optional `on_progress: Callable[[str, float], None]` callback (step name, progress within that step 0–1).
 - No function in `core/` imports `streamlit`.
 
 ## 2. Internal API
@@ -31,6 +31,8 @@ provider_errors(settings)              # context manager, wrap every model call 
 ```text
 SUPPORTED_EXTENSIONS = {".pdf", ".docx", ".txt", ".md"}
 load_file(path: Path) -> list[Document]   # raises UnsupportedFileError, NoTextError
+    # PDF: one Document per page, metadata {"page": 1...}. Others: one Document, {"page": None}
+    # damaged and password-protected files also raise NoTextError
 ```
 
 ### `core/ingest.py`
@@ -43,6 +45,10 @@ process_file(file_name: str, data: bytes, on_progress=None,
 
 reindex_all(on_progress=None, settings: Settings | None = None) -> int
     # number of docs re-indexed
+
+cleanup_stuck() -> int
+    # removes the files and vectors of documents left in "processing" by a crash
+    # call once per app process, not per browser session
 ```
 `settings=None` means `get_settings()`. The settings panel passes its own `Settings`. Same for `answer_question`.
 
@@ -58,6 +64,7 @@ mark_ready(doc_id, chunk_count, page_count) -> None
 mark_failed(doc_id, message: str) -> None
     # both raise ValueError unless the status is "processing"
 add_chunks(doc_id, chunk_rows) -> None             # rows: (chunk id, chunk index, page)
+replace_chunks(doc_id, chunk_rows, embed_model) -> None    # after a re-index
 get_chunk_ids(doc_id) -> list[str]
 delete_document(doc_id) -> None
 cleanup_stuck() -> int
@@ -66,9 +73,16 @@ cleanup_stuck() -> int
 ### `core/vectorstore.py`
 ```text
 load_index(embeddings) -> FAISS | None
-add_chunks(chunks: list[Document], ids: list[str]) -> None   # atomic save
-delete_chunks(ids: list[str]) -> None
-get_retriever(doc_ids: list[str], k: int) -> BaseRetriever
+add_chunks(chunks: list[Document], ids: list[str],
+           settings: Settings | None = None,
+           on_progress: Callable[[float], None] | None = None,
+           replace: bool = False) -> None    # replace=True rebuilds the whole index
+    # embeds in batches, then saves atomically. on_progress gets 0-1
+    # raises EmbeddingMismatchError, ProviderUnavailableError
+delete_chunks(ids: list[str]) -> None                        # unknown ids are ignored
+get_retriever(doc_ids: list[str], k: int,
+              settings: Settings | None = None) -> BaseRetriever
+    # raises EmbeddingMismatchError if the model differs or the index is missing
 index_embed_model() -> str | None                            # from meta.json
 ```
 
@@ -112,7 +126,7 @@ ChatTurn: { role: "user" | "assistant", content: str }
 | `FileTooLargeError` | Over MAX_FILE_MB | "is larger than 50 MB" |
 | `NoTextError` | Empty extraction | "No readable text found…" |
 | `ProviderUnavailableError` | Connection refused / timeout, model not pulled, model name not set | The exception's own message: "Can't reach Ollama…", "Ollama took too long…", "Ollama doesn't have the model…", "Set … in your .env file." |
-| `EmbeddingMismatchError` | Settings model ≠ index model | "Re-index to keep searching." |
+| `EmbeddingMismatchError` | Settings model ≠ index model, or the index is missing | "Re-index to keep searching." |
 
 ## 5. External APIs
 
