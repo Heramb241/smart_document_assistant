@@ -9,9 +9,10 @@ import streamlit as st
 from conftest import FakeEmbeddings
 from streamlit.testing.v1 import AppTest
 
-from core import ingest, registry
-from core.errors import NoTextError
+from core import ingest, qa, registry
+from core.errors import NoTextError, ProviderUnavailableError
 from core.ingest import process_file
+from core.qa import AnswerStream, ChatTurn, Source
 
 ROOT = Path(__file__).parent.parent
 
@@ -117,3 +118,82 @@ def test_failed_upload_is_listed_without_a_checkbox() -> None:
     app = run_app()
     assert not app.sidebar.checkbox
     assert app.sidebar.caption[0].value == "Failed: No readable text found"
+
+
+class FakeAnswers:
+    """Stands in for qa.answer_question and records what it was asked."""
+
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, int, list[str]]] = []
+        self.fail: Exception | None = None
+
+    def __call__(
+        self,
+        question: str,
+        history: list[ChatTurn],
+        doc_ids: list[str],
+        settings: object = None,
+    ) -> AnswerStream:
+        self.calls.append((question, len(history), list(doc_ids)))
+        if self.fail:
+            raise self.fail
+        source = Source(doc_ids[0], "report.pdf", 3, "The warranty *lasts* two years.")
+        return AnswerStream(iter(["Two ", "years."]), [source])
+
+
+@pytest.fixture
+def answers(monkeypatch: pytest.MonkeyPatch) -> FakeAnswers:
+    fake_answers = FakeAnswers()
+    monkeypatch.setattr(qa, "answer_question", fake_answers)
+    return fake_answers
+
+
+def test_question_streams_an_answer_with_sources(answers: FakeAnswers) -> None:
+    doc_id = upload("note.txt", b"hello")
+    app = run_app()
+    assert app.chat_input[0].placeholder == "Ask anything about your documents"
+    app.chat_input[0].set_value("How long is the warranty?").run()
+    assert [message.markdown[0].value for message in app.chat_message] == [
+        "How long is the warranty?",
+        "Two years.",
+    ]
+    expander = app.chat_message[1].expander[0]
+    assert expander.label == "Sources (1)"
+    assert expander.markdown[0].value == r"**report\.pdf, p\. 3**"
+    assert expander.caption[0].value == r"The warranty \*lasts\* two years\."
+
+    app.chat_input[0].set_value("And after that?").run()
+    assert answers.calls == [
+        ("How long is the warranty?", 0, [doc_id]),
+        ("And after that?", 2, [doc_id]),
+    ]
+    assert len(app.chat_message) == 4
+    assert app.chat_message[1].expander[0].label == "Sources (1)"
+
+    [clear] = [button for button in app.button if button.label == "Clear chat"]
+    clear.click().run()
+    assert not app.chat_message
+
+
+def test_no_selection_warns_instead_of_asking(answers: FakeAnswers) -> None:
+    upload("note.txt", b"hello")
+    app = run_app()
+    app.sidebar.checkbox[0].uncheck().run()
+    app.chat_input[0].set_value("Anything?").run()
+    assert app.warning[0].value == "Select at least one document to search."
+    assert answers.calls == []
+    assert not app.chat_message
+
+
+def test_provider_error_uses_the_design_copy(answers: FakeAnswers) -> None:
+    upload("note.txt", b"hello")
+    answers.fail = ProviderUnavailableError(
+        "Can't reach Ollama at localhost:11434. Start it with `ollama serve`."
+    )
+    app = run_app()
+    app.chat_input[0].set_value("Anything?").run()
+    assert app.error[0].value == (
+        "Can't reach Ollama at localhost:11434. Start it with `ollama serve`."
+    )
+    app.run()
+    assert not app.chat_message  # A failed question isn't kept in the history.

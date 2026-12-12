@@ -4,7 +4,7 @@ import logging
 
 import streamlit as st
 
-from core import docs, ingest
+from core import docs, ingest, qa
 from core.config import get_settings
 from core.errors import (
     EmbeddingMismatchError,
@@ -13,6 +13,7 @@ from core.errors import (
     ProviderUnavailableError,
     UnsupportedFileError,
 )
+from core.qa import ChatTurn, Source
 from core.registry import DocumentRecord
 from ui import state
 
@@ -25,6 +26,9 @@ MISMATCH = (
     "Re-index to keep searching."
 )
 SOMETHING_WRONG = "Something went wrong. Try again."
+NO_SELECTION = "Select at least one document to search."
+CHAT_PLACEHOLDER = "Ask anything about your documents"
+MARKDOWN_CHARS = set("\\`*_{}[]<>()#+-.!|~$")
 
 
 def empty_state(msg: str) -> None:
@@ -156,3 +160,63 @@ def _confirm_delete(doc: DocumentRecord) -> None:
     if cancel.button("Cancel", key=f"cancel-{doc.id}"):
         state.set_pending_delete(None)
         st.rerun()
+
+
+def chat_history_view() -> None:
+    """Show the conversation so far, with sources under each answer."""
+    for index, turn in enumerate(state.chat_history()):
+        chat_message(turn, state.turn_sources(index))
+
+
+def chat_message(turn: ChatTurn, sources: list[Source]) -> None:
+    """One chat bubble. Answers show their sources underneath."""
+    with st.chat_message(turn.role):
+        st.markdown(turn.content)
+        source_list(sources)
+
+
+def source_list(sources: list[Source]) -> None:
+    """Collapsed list of the passages an answer came from."""
+    if not sources:
+        return
+    with st.expander(f"Sources ({len(sources)})"):
+        for source in sources:
+            label = source.file_name
+            if source.page is not None:
+                label += f", p. {source.page}"
+            st.markdown(f"**{_escape(label)}**")
+            st.caption(_escape(source.snippet))
+
+
+def ask(question: str) -> None:
+    """Answer a question about the ticked documents and add it to the chat."""
+    doc_ids = state.selected_doc_ids()
+    if not doc_ids:
+        st.warning(NO_SELECTION)
+        return
+    chat_message(ChatTurn("user", question), [])
+    with st.chat_message("assistant"):
+        try:
+            with st.spinner("Searching documents…"):
+                answer = qa.answer_question(
+                    question, state.chat_history(), doc_ids, state.settings_override()
+                )
+            text = st.write_stream(answer.tokens)
+        except Exception as error:
+            show_error(error)
+            return
+        source_list(answer.sources)
+    state.add_turn(ChatTurn("user", question))
+    state.add_turn(ChatTurn("assistant", str(text)), answer.sources)
+
+
+def clear_chat_button() -> None:
+    """Small button that forgets the conversation."""
+    if state.chat_history() and st.button("Clear chat", type="tertiary"):
+        state.clear_chat()
+        st.rerun()
+
+
+def _escape(text: str) -> str:
+    """Show document text as plain text, so it can't add links or images."""
+    return "".join(f"\\{char}" if char in MARKDOWN_CHARS else char for char in text)

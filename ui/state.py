@@ -5,7 +5,7 @@ from typing import cast
 import streamlit as st
 
 from core.config import Settings
-from core.qa import ChatTurn
+from core.qa import ChatTurn, Source
 
 _HISTORY = "chat_history"
 _SELECTED = "selected_doc_ids"
@@ -13,6 +13,7 @@ _PENDING_DELETE = "pending_delete"
 _SETTINGS = "settings_override"
 _PROCESSED = "processed_uploads"
 _KNOWN = "known_doc_ids"
+_SOURCES = "answer_sources"
 
 
 def init_state() -> None:
@@ -23,6 +24,7 @@ def init_state() -> None:
     st.session_state.setdefault(_SETTINGS, None)
     st.session_state.setdefault(_PROCESSED, set())
     st.session_state.setdefault(_KNOWN, set())
+    st.session_state.setdefault(_SOURCES, {})
 
 
 def chat_history() -> list[ChatTurn]:
@@ -30,14 +32,26 @@ def chat_history() -> list[ChatTurn]:
     return cast(list[ChatTurn], st.session_state[_HISTORY])
 
 
-def add_turn(turn: ChatTurn) -> None:
-    """Append one message to the conversation."""
+def add_turn(turn: ChatTurn, sources: list[Source] | None = None) -> None:
+    """Append one message to the conversation, with the sources of an answer."""
+    if sources:
+        _sources_by_turn()[len(chat_history())] = sources
     chat_history().append(turn)
+
+
+def turn_sources(index: int) -> list[Source]:
+    """Return the sources stored with a message, or an empty list."""
+    return _sources_by_turn().get(index, [])
 
 
 def clear_chat() -> None:
     """Forget the conversation."""
     st.session_state[_HISTORY] = []
+    st.session_state[_SOURCES] = {}
+
+
+def _sources_by_turn() -> dict[int, list[Source]]:
+    return cast(dict[int, list[Source]], st.session_state[_SOURCES])
 
 
 def selected_doc_ids() -> list[str]:
