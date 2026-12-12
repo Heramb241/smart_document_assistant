@@ -30,11 +30,18 @@ MISMATCH = (
 SOMETHING_WRONG = "Something went wrong. Try again."
 NO_SELECTION = "Select at least one document to search."
 CHAT_PLACEHOLDER = "Ask anything about your documents"
-MARKDOWN_CHARS = set("\\`*_{}[]<>()#+-.!|~$")
+MARKDOWN_CHARS = set("\\`*_{}[]<>()#+-.!|~$&")
 # Answers can repeat text a document planted. These characters start links, images
-# and autolinks ("http://", "a@b.com"), so they are always shown as plain text.
-LINK_CHARS = set("\\[]<>:@")
-WWW_LINK = re.compile(r"\b(www)\.", re.IGNORECASE)
+# and character references, so they are always shown as plain text.
+LINK_CHARS = set("\\[]<>&")
+# Streamlit also turns bare addresses into links after it removes backslashes, so an
+# invisible word joiner is put inside "://", around "@" and before the dot of "www.".
+WORD_JOINER = "\u2060"
+AUTOLINK_STARTS = (
+    (re.compile("://"), f":{WORD_JOINER}//"),
+    (re.compile("@"), f"{WORD_JOINER}@{WORD_JOINER}"),
+    (re.compile(r"\b(www)\.", re.IGNORECASE), rf"\1{WORD_JOINER}."),
+)
 MAX_TOP_K = 10
 MODEL_LIST_TTL_S = 30
 
@@ -237,8 +244,15 @@ def safe_answer(text: str) -> str:
     A document could make the model write a link that leaks data, or an image that
     loads from another site as soon as the answer is shown.
     """
-    escaped = "".join(f"\\{char}" if char in LINK_CHARS else char for char in text)
-    return WWW_LINK.sub(r"\1\\.", escaped)
+    text = _break_autolinks(text)
+    return "".join(f"\\{char}" if char in LINK_CHARS else char for char in text)
+
+
+def _break_autolinks(text: str) -> str:
+    """Stop bare web and email addresses from becoming links. They look the same."""
+    for pattern, replacement in AUTOLINK_STARTS:
+        text = pattern.sub(replacement, text)
+    return text
 
 
 def clear_chat_button() -> None:
@@ -250,6 +264,7 @@ def clear_chat_button() -> None:
 
 def _escape(text: str) -> str:
     """Show document text as plain text, so it can't add links or images."""
+    text = _break_autolinks(text)
     return "".join(f"\\{char}" if char in MARKDOWN_CHARS else char for char in text)
 
 

@@ -178,7 +178,7 @@ DATA_DIR=./data
 - FAISS `load_local` needs `allow_dangerous_deserialization=True` because it uses pickle. **Only load indexes the app created itself, from `DATA_DIR`. Never load an index file from an upload or URL.**
 - Validate file extension and size before saving. Sanitize file names (use `doc_id` on disk, keep original name only as metadata).
 - Uploaded content goes into prompts. Treat document text as data: the system prompt tells the model to ignore instructions inside documents.
-- Answers are shown as markdown, but link, image and autolink characters are escaped (`safe_answer` in `ui/components.py`). A planted instruction could otherwise make the model write an image that loads from another site, or a link that carries document text in its address.
+- Answers are shown as markdown, but link and image syntax is escaped, and an invisible word joiner (U+2060) breaks bare web and email addresses so Streamlit doesn't turn them into links (`safe_answer` in `ui/components.py`). Source snippets get the same treatment. A copied address contains that invisible character. A planted instruction could otherwise make the model write an image that loads from another site, or a link that carries document text in its address.
 
 ## 13. Testing approach
 

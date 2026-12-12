@@ -182,22 +182,35 @@ def test_a_model_that_is_not_pulled_shows_the_error(ollama: list[str]) -> None:
     ]
 
 
+WJ = "\u2060"
+
+
 @pytest.mark.parametrize(
     ("answer", "shown"),
     [
-        ("![x](http://e.com/a.png?d=1)", "!\\[x\\](http\\://e.com/a.png?d=1)"),
-        ("[click](https://e.com)", "\\[click\\](https\\://e.com)"),
-        ("<https://e.com>", "\\<https\\://e.com\\>"),
-        ("see www.e.com or WWW.e.com", "see www\\.e.com or WWW\\.e.com"),
-        ("mail a@e.com", "mail a\\@e.com"),
+        ("![x](http://e.com/a.png?d=1)", f"!\\[x\\](http:{WJ}//e.com/a.png?d=1)"),
+        ("[click](https://e.com)", f"\\[click\\](https:{WJ}//e.com)"),
+        ("<https://e.com>", f"\\<https:{WJ}//e.com\\>"),
+        ("see http://e.com/?d=SECRET", f"see http:{WJ}//e.com/?d=SECRET"),
+        ("see www.e.com or WWW.e.com", f"see www{WJ}.e.com or WWW{WJ}.e.com"),
+        ("mail a@e.com", f"mail a{WJ}@{WJ}e.com"),
+        ("http&#58;//e.com", "http\\&#58;//e.com"),
         ("\\[x](y)", "\\\\\\[x\\](y)"),
-        ("**Total:** 3\n\n- one\n- two", "**Total\\:** 3\n\n- one\n- two"),
+        ("**Total:** 3\n\n- one\n- two", "**Total:** 3\n\n- one\n- two"),
     ],
 )
 def test_answers_cannot_render_links_or_images(answer: str, shown: str) -> None:
     from ui.components import safe_answer
 
     assert safe_answer(answer) == shown
+
+
+def test_source_snippets_cannot_render_links() -> None:
+    from ui.components import _escape
+
+    assert _escape("www.e.com a@e.com https://e.com &amp;") == (
+        f"www{WJ}\\.e\\.com a{WJ}@{WJ}e\\.com https:{WJ}//e\\.com \\&amp;"
+    )
 
 
 def history_script() -> None:
@@ -212,5 +225,5 @@ def test_only_answers_are_escaped_in_the_history() -> None:
     app = AppTest.from_function(history_script, default_timeout=30).run()
     assert [item.value for item in app.markdown] == [
         "Where is https://e.com?",
-        "!\\[x\\](https\\://e.com/a.png)",
+        f"!\\[x\\](https:{WJ}//e.com/a.png)",
     ]
