@@ -1,0 +1,13 @@
+# Colors sit under theme.light so Streamlit's built-in dark theme stays untouched.
+[theme]
+font = "sans-serif"
+
+[theme.light]
+primaryColor = "#2F5D8A"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#F4F5F7"
+textColor = "#1F2328"
+
+[server]
+# Keep in step with MAX_FILE_MB in .env.
+maxUploadSize = 50

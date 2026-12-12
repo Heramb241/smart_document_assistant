@@ -1,0 +1,102 @@
+# DESIGN.md: Smart Document Assistant
+
+> Visual and UX source of truth. Built in Streamlit, so we work with Streamlit's components and theme system, not against them.
+
+## 1. Design principles
+
+1. **Answer first.** The chat is the product. Everything else lives in the sidebar.
+2. **Show your work.** Every answer carries its sources. Trust comes from being able to check.
+3. **Calm, not flashy.** Plain surfaces, one accent color, no gradients, no emoji headers, no stock "AI sparkle" icons.
+4. **Always say what's happening.** Processing, searching and failing all have visible text.
+
+## 2. Theme (`.streamlit/config.toml`)
+
+| Token | Light value | Use |
+|---|---|---|
+| primaryColor | `#2F5D8A` (muted blue) | Buttons, links, active states |
+| backgroundColor | `#FFFFFF` | Main area |
+| secondaryBackgroundColor | `#F4F5F7` | Sidebar, source cards, inputs |
+| textColor | `#1F2328` | Body text |
+| font | `sans serif` | Everything |
+
+Extra colors (use via `st.success / st.warning / st.error`, don't hand-roll): success green, warning amber, error red as Streamlit provides.
+
+Dark mode: let Streamlit's built-in dark theme handle it. Don't hardcode colors in custom HTML.
+
+## 3. Typography
+
+- App title: `st.title`, once, short: "Smart Document Assistant"
+- Section labels in sidebar: `st.subheader` or `st.caption`
+- Body and answers: default markdown size
+- Source snippets: `st.caption` or small markdown in a quote block
+- No more than 2 heading levels on screen at once
+
+## 4. Spacing and layout
+
+- `st.set_page_config(layout="wide", page_title="Smart Document Assistant")`
+- Main column holds chat only. Keep answers readable: max ~800 px content width via a centered container if wide mode feels too stretched.
+- Sidebar order (top to bottom):
+  1. Upload
+  2. Documents (library)
+  3. Settings (collapsed `st.expander`)
+- Use `st.divider()` between sidebar sections, not extra blank lines.
+
+## 5. Reusable components (build once in `ui/components.py`)
+
+| Component | Built from | Notes |
+|---|---|---|
+| `upload_panel()` | `st.file_uploader` (multiple) + `st.status` | Shows step-by-step progress per file |
+| `doc_list()` | `st.checkbox` per doc + small delete button | Shows name, pages, date in `st.caption` |
+| `chat_message()` | `st.chat_message` | User and assistant roles |
+| `source_list(sources)` | `st.expander("Sources (3)")` containing one block per source | Format: **file.pdf, p. 12** then snippet |
+| `settings_panel()` | `st.expander("Settings")` with selectbox, sliders | Models, top-k, temperature |
+| `empty_state(msg)` | `st.info` | Short, one sentence, tells the next action |
+
+## 6. Interactions
+
+- **Upload:** files process right after they're dropped. `st.status` shows "Reading → Splitting → Embedding → Done". On finish, the doc appears in the library already checked.
+- **Ask:** `st.chat_input` at the bottom. On submit: user bubble appears, then a spinner "Searching documents…", then the answer streams in, then the sources expander appears.
+- **Delete:** clicking delete asks for confirmation inline ("Delete report.pdf? Yes / Cancel") before removing.
+- **Clear chat:** small button at the top of the chat or in the sidebar.
+- No animations beyond Streamlit defaults.
+
+## 7. States (copy to use)
+
+| Situation | Component | Copy |
+|---|---|---|
+| No documents | `st.info` in main area | "Upload a document in the sidebar to start asking questions." |
+| Docs present, no chat yet | chat placeholder | "Ask anything about your documents" |
+| No docs selected | `st.warning` | "Select at least one document to search." |
+| Processing | `st.status` | "Processing report.pdf…" with steps |
+| Scanned PDF | `st.error` | "No readable text found in scan.pdf. Scanned PDFs aren't supported yet." |
+| Wrong file type | `st.error` | "file.xlsx isn't supported. Use PDF, DOCX, TXT or MD." |
+| Ollama not running | `st.error` | "Can't reach Ollama at localhost:11434. Start it with `ollama serve`." |
+| Answer not found | normal assistant message | "I couldn't find this in the selected documents." |
+| Embedding model changed | `st.warning` + button | "Your documents were indexed with a different embedding model. Re-index to keep searching." |
+
+## 8. Responsive behavior
+
+- Streamlit collapses the sidebar on narrow screens. Make sure the empty state in the main area tells mobile users to open the sidebar ("Tap › to upload").
+- Don't use `st.columns` with more than 2 columns anywhere.
+
+## 9. Accessibility
+
+- Never use color alone to show state. Every status has text.
+- All custom HTML (if any) needs real text, not icons only.
+- Keep contrast at WCAG AA (the theme above passes).
+- Buttons have clear verbs: "Delete", "Re-index all", "Clear chat".
+
+## 10. Page-level layout
+
+```
+┌──────────── Sidebar ────────────┐┌──────────────── Main ────────────────┐
+│ Upload documents                ││ Smart Document Assistant              │
+│ [ drop files here ]             ││                                       │
+│ ─────────────                   ││  👤 What is the refund window?        │
+│ Documents                       ││  🤖 The refund window is 30 days…     │
+│ ☑ policy.pdf    18 pages  [🗑]  ││     ▸ Sources (2)                     │
+│ ☑ terms.docx    6 pages   [🗑]  ││                                       │
+│ ─────────────                   ││                                       │
+│ ▸ Settings                      ││ [ Ask anything about your documents ] │
+└─────────────────────────────────┘└───────────────────────────────────────┘
+```
