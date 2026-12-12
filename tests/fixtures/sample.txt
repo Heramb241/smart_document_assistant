@@ -1,0 +1,2 @@
+The café opens at 8:00.
+It closes at 18:00.

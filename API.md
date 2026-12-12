@@ -31,6 +31,8 @@ provider_errors(settings)              # context manager, wrap every model call 
 ```text
 SUPPORTED_EXTENSIONS = {".pdf", ".docx", ".txt", ".md"}
 load_file(path: Path) -> list[Document]   # raises UnsupportedFileError, NoTextError
+    # PDF: one Document per page, metadata {"page": 1...}. Others: one Document, {"page": None}
+    # damaged and password-protected files also raise NoTextError
 ```
 
 ### `core/ingest.py`
