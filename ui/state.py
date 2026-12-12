@@ -11,6 +11,8 @@ _HISTORY = "chat_history"
 _SELECTED = "selected_doc_ids"
 _PENDING_DELETE = "pending_delete"
 _SETTINGS = "settings_override"
+_PROCESSED = "processed_uploads"
+_KNOWN = "known_doc_ids"
 
 
 def init_state() -> None:
@@ -19,6 +21,8 @@ def init_state() -> None:
     st.session_state.setdefault(_SELECTED, [])
     st.session_state.setdefault(_PENDING_DELETE, None)
     st.session_state.setdefault(_SETTINGS, None)
+    st.session_state.setdefault(_PROCESSED, set())
+    st.session_state.setdefault(_KNOWN, set())
 
 
 def chat_history() -> list[ChatTurn]:
@@ -64,3 +68,21 @@ def settings_override() -> Settings | None:
 def set_settings_override(settings: Settings | None) -> None:
     """Store settings from the settings panel, or None to go back to the defaults."""
     st.session_state[_SETTINGS] = settings
+
+
+def is_processed(upload_id: str) -> bool:
+    """Return True if this upload was already handled in an earlier rerun."""
+    return upload_id in cast(set[str], st.session_state[_PROCESSED])
+
+
+def mark_processed(upload_id: str) -> None:
+    """Remember an upload so a rerun doesn't process it again."""
+    cast(set[str], st.session_state[_PROCESSED]).add(upload_id)
+
+
+def select_new_documents(ready_ids: list[str]) -> None:
+    """Tick documents this session hasn't seen yet. Leave the user's choices alone."""
+    known = cast(set[str], st.session_state[_KNOWN])
+    new = [doc_id for doc_id in ready_ids if doc_id not in known]
+    known.update(new)
+    set_selected_doc_ids(selected_doc_ids() + new)

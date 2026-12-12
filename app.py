@@ -6,7 +6,7 @@ import streamlit as st
 
 from core import ingest, registry
 from ui import state
-from ui.components import no_documents
+from ui.components import doc_list, no_documents, upload_panel
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -28,17 +28,17 @@ st.set_page_config(layout="wide", page_title="Smart Document Assistant")
 start_once()
 state.init_state()
 
-documents = registry.list_documents()
-
 with st.sidebar:
     st.subheader("Upload documents")
+    upload_panel()
     st.divider()
     st.subheader("Documents")
-    if not documents:
-        st.caption("No documents yet")
+    # Read after the upload panel, so a file that just finished is listed.
+    documents = registry.list_documents()
+    doc_list(documents)
     st.divider()
     st.expander("Settings")
 
 st.title("Smart Document Assistant")
-if not documents:
+if not any(doc.status == "ready" for doc in documents):
     no_documents()

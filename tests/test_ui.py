@@ -3,6 +3,7 @@
 import logging
 
 import pytest
+from conftest import FakeEmbeddings
 from streamlit.testing.v1 import AppTest
 
 from core.errors import (
@@ -80,3 +81,37 @@ def test_state_survives_reruns_and_clears() -> None:
     assert app.session_state["chat_history"] == []
     assert app.session_state["pending_delete"] is None
     assert app.session_state["selected_doc_ids"] == ["a", "b"]
+
+
+def upload_script() -> None:
+    from core import registry
+    from ui import state
+    from ui.components import _process_upload
+
+    registry.init_db()
+    state.init_state()
+    _process_upload("note.txt", b"hello")
+    _process_upload("note.txt", b"hello")
+    _process_upload("table.xlsx", b"x")
+    _process_upload("scan.txt", b"   ")
+
+
+def test_uploads_report_each_file_on_its_own(fake: FakeEmbeddings) -> None:
+    app = AppTest.from_function(upload_script, default_timeout=30).run()
+    assert not app.exception
+    assert [status.label for status in app.status] == [
+        "note.txt is ready",
+        "note.txt is already indexed",
+        "table.xlsx failed",
+        "scan.txt failed",
+    ]
+    assert [error.value for error in app.error] == [
+        "table.xlsx isn't supported. Use PDF, DOCX, TXT or MD.",
+        "No readable text found in scan.txt. Scanned PDFs aren't supported yet.",
+    ]
+    assert [item.value for item in app.status[0].markdown] == [
+        "Reading",
+        "Splitting",
+        "Embedding",
+        "Done",
+    ]
