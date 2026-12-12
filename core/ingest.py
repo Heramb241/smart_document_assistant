@@ -66,7 +66,7 @@ def process_file(
         except BaseException as error:
             logger.warning("Document %s failed: %s", record.id, type(error).__name__)
             registry.mark_failed(record.id, _user_message(error))
-            _upload_path(record).unlink(missing_ok=True)
+            upload_path(record).unlink(missing_ok=True)
             raise
     report("Done", 1.0)
     return registry.get_document(record.id) or record
@@ -86,7 +86,7 @@ def reindex_all(
         chunks_by_doc: dict[str, list[Document]] = {}
         for number, record in enumerate(records):
             report("Reading", number / len(records))
-            pages = load_file(_upload_path(record))
+            pages = load_file(upload_path(record))
             chunks_by_doc[record.id] = _split(record, pages, settings)
         vectorstore.add_chunks(
             [chunk for chunks in chunks_by_doc.values() for chunk in chunks],
@@ -113,7 +113,7 @@ def cleanup_stuck() -> int:
         for record in registry.list_documents():
             if record.status == "processing":
                 vectorstore.delete_chunks(registry.get_chunk_ids(record.id))
-                _upload_path(record).unlink(missing_ok=True)
+                upload_path(record).unlink(missing_ok=True)
         return registry.cleanup_stuck()
 
 
@@ -133,7 +133,7 @@ def _index_document(
     settings: Settings,
 ) -> None:
     report("Reading", 0.0)
-    path = _upload_path(record)
+    path = upload_path(record)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(data)
     pages = load_file(path)
@@ -184,8 +184,8 @@ def _chunk_rows(
     ]
 
 
-def _upload_path(record: DocumentRecord) -> Path:
-    # Named by id, never by the user's file name.
+def upload_path(record: DocumentRecord) -> Path:
+    """Return where a document's original file is stored, named by id only."""
     return get_settings().data_dir / "uploads" / f"{record.id}{record.file_ext}"
 
 

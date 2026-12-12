@@ -81,6 +81,7 @@ smart-doc-assistant/
 │   ├── ingest.py              # process_file(), reindex_all()
 │   ├── vectorstore.py         # load/save/add/delete/search on FAISS
 │   ├── registry.py            # SQLite document registry CRUD
+│   ├── docs.py                # delete() a document everywhere
 │   ├── qa.py                  # answer_question() → stream + sources
 │   ├── prompts.py             # all prompt templates in one place
 │   └── errors.py              # custom exceptions
@@ -98,6 +99,7 @@ smart-doc-assistant/
 │   ├── test_loaders.py
 │   ├── test_ingest.py
 │   ├── test_registry.py
+│   ├── test_docs.py
 │   └── test_qa.py
 ├── .streamlit/config.toml
 ├── .env.example

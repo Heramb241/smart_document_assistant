@@ -46,6 +46,9 @@ process_file(file_name: str, data: bytes, on_progress=None,
 reindex_all(on_progress=None, settings: Settings | None = None) -> int
     # number of docs re-indexed
 
+upload_path(record: DocumentRecord) -> Path
+    # where the original file is stored: data/uploads/{id}{ext}
+
 cleanup_stuck() -> int
     # removes the files and vectors of documents left in "processing" by a crash
     # call once per app process, not per browser session
@@ -89,6 +92,8 @@ index_embed_model() -> str | None                            # from meta.json
 ### `core/docs.py`
 ```text
 delete(doc_id: str) -> None   # removes vectors, rows, original file, in that order
+    # raises ValueError for an unknown id. Waits for a running upload or re-index,
+    # so a re-index can't bring the document back. A missing file is not an error.
 ```
 
 ### `core/qa.py`
