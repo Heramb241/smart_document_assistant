@@ -1,6 +1,8 @@
 """Reusable Streamlit components (DESIGN.md section 5)."""
 
 import logging
+import re
+from collections.abc import Iterable
 
 import streamlit as st
 
@@ -29,6 +31,10 @@ SOMETHING_WRONG = "Something went wrong. Try again."
 NO_SELECTION = "Select at least one document to search."
 CHAT_PLACEHOLDER = "Ask anything about your documents"
 MARKDOWN_CHARS = set("\\`*_{}[]<>()#+-.!|~$")
+# Answers can repeat text a document planted. These characters start links, images
+# and autolinks ("http://", "a@b.com"), so they are always shown as plain text.
+LINK_CHARS = set("\\[]<>:@")
+WWW_LINK = re.compile(r"\b(www)\.", re.IGNORECASE)
 MAX_TOP_K = 10
 MODEL_LIST_TTL_S = 30
 
@@ -173,7 +179,9 @@ def chat_history_view() -> None:
 def chat_message(turn: ChatTurn, sources: list[Source]) -> None:
     """One chat bubble. Answers show their sources underneath."""
     with st.chat_message(turn.role):
-        st.markdown(turn.content)
+        st.markdown(
+            safe_answer(turn.content) if turn.role == "assistant" else turn.content
+        )
         source_list(sources)
 
 
@@ -203,13 +211,34 @@ def ask(question: str) -> None:
                 answer = qa.answer_question(
                     question, state.chat_history(), doc_ids, state.settings_override()
                 )
-            text = st.write_stream(answer.tokens)
+            text = _stream_answer(answer.tokens)
         except Exception as error:
             show_error(error)
             return
         source_list(answer.sources)
     state.add_turn(ChatTurn("user", question))
     state.add_turn(ChatTurn("assistant", str(text)), answer.sources)
+
+
+def _stream_answer(tokens: Iterable[str]) -> str:
+    """Show the answer as it arrives. Return the whole text."""
+    placeholder = st.empty()
+    text = ""
+    for token in tokens:
+        text += token
+        # The whole text each time, so a link split across tokens is caught too.
+        placeholder.markdown(safe_answer(text))
+    return text
+
+
+def safe_answer(text: str) -> str:
+    """Keep the answer's formatting but drop links, images and autolinks.
+
+    A document could make the model write a link that leaks data, or an image that
+    loads from another site as soon as the answer is shown.
+    """
+    escaped = "".join(f"\\{char}" if char in LINK_CHARS else char for char in text)
+    return WWW_LINK.sub(r"\1\\.", escaped)
 
 
 def clear_chat_button() -> None:

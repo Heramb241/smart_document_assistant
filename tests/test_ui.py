@@ -180,3 +180,37 @@ def test_a_model_that_is_not_pulled_shows_the_error(ollama: list[str]) -> None:
     assert [error.value for error in app.error] == [
         "Ollama doesn't have the model second. Pull it with `ollama pull second`."
     ]
+
+
+@pytest.mark.parametrize(
+    ("answer", "shown"),
+    [
+        ("![x](http://e.com/a.png?d=1)", "!\\[x\\](http\\://e.com/a.png?d=1)"),
+        ("[click](https://e.com)", "\\[click\\](https\\://e.com)"),
+        ("<https://e.com>", "\\<https\\://e.com\\>"),
+        ("see www.e.com or WWW.e.com", "see www\\.e.com or WWW\\.e.com"),
+        ("mail a@e.com", "mail a\\@e.com"),
+        ("\\[x](y)", "\\\\\\[x\\](y)"),
+        ("**Total:** 3\n\n- one\n- two", "**Total\\:** 3\n\n- one\n- two"),
+    ],
+)
+def test_answers_cannot_render_links_or_images(answer: str, shown: str) -> None:
+    from ui.components import safe_answer
+
+    assert safe_answer(answer) == shown
+
+
+def history_script() -> None:
+    from core.qa import ChatTurn
+    from ui.components import chat_message
+
+    chat_message(ChatTurn("user", "Where is https://e.com?"), [])
+    chat_message(ChatTurn("assistant", "![x](https://e.com/a.png)"), [])
+
+
+def test_only_answers_are_escaped_in_the_history() -> None:
+    app = AppTest.from_function(history_script, default_timeout=30).run()
+    assert [item.value for item in app.markdown] == [
+        "Where is https://e.com?",
+        "!\\[x\\](https\\://e.com/a.png)",
+    ]
