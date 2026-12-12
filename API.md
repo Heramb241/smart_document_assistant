@@ -113,6 +113,11 @@ Source: { doc_id, file_name, page, snippet (≤300 chars) }
 ```
 Raises: `ValueError` (empty question / no doc_ids), `EmbeddingMismatchError`, provider errors.
 
+- `ChatTurn`, `Source` and `AnswerStream` are frozen dataclasses in `core/qa.py`.
+- With history, the question is first rewritten into a standalone one (one extra model call), and that is what gets searched. The answer prompt gets the history and the user's original question.
+- If no passage is found, `tokens` yields only "I couldn't find this in the selected documents." and the model is not called.
+- Reading `tokens` raises `ProviderUnavailableError` if Ollama fails before the first token. After that, a failure ends the stream with "(answer cut off, try again)".
+
 ## 3. Data shapes
 
 ```text
