@@ -100,6 +100,7 @@ smart-doc-assistant/
 │   ├── test_ingest.py
 │   ├── test_registry.py
 │   ├── test_docs.py
+│   ├── test_ui.py
 │   └── test_qa.py
 ├── .streamlit/config.toml
 ├── .env.example
