@@ -6,7 +6,15 @@ import streamlit as st
 
 from core import ingest, registry
 from ui import state
-from ui.components import doc_list, no_documents, upload_panel
+from ui.components import (
+    CHAT_PLACEHOLDER,
+    ask,
+    chat_history_view,
+    clear_chat_button,
+    doc_list,
+    no_documents,
+    upload_panel,
+)
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -42,3 +50,8 @@ with st.sidebar:
 st.title("Smart Document Assistant")
 if not any(doc.status == "ready" for doc in documents):
     no_documents()
+else:
+    clear_chat_button()
+    chat_history_view()
+    if question := st.chat_input(CHAT_PLACEHOLDER):
+        ask(question)
