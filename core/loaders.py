@@ -43,13 +43,18 @@ def _extract(path: Path, extension: str) -> list[Document]:
     if extension == ".pdf":
         pages = PyPDFLoader(str(path)).load()
         return [
-            Document(page_content=page.page_content, metadata={"page": number})
+            Document(
+                # Broken PDF fonts can give characters that can't be sent to Ollama.
+                page_content=page.page_content.encode("utf-8", "ignore").decode(),
+                metadata={"page": number},
+            )
             for number, page in enumerate(pages, start=1)
         ]
     if extension == ".docx":
         text = Docx2txtLoader(str(path)).load()[0].page_content
     else:
-        text = _decode(path.read_bytes())
+        # The splitter looks for \n\n, so Windows line endings would hide paragraphs.
+        text = _decode(path.read_bytes()).replace("\r\n", "\n")
     return [Document(page_content=text, metadata={"page": None})]
 
 

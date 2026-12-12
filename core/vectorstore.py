@@ -41,15 +41,18 @@ def add_chunks(
     ids: list[str],
     settings: Settings | None = None,
     on_progress: Callable[[float], None] | None = None,
+    replace: bool = False,
 ) -> None:
     """Embed chunks in batches and add them to the index. All of them or none.
 
-    Raises EmbeddingMismatchError if the index uses another embedding model.
+    With replace=True they become the whole index, whatever model it used before.
+    Otherwise raises EmbeddingMismatchError if the index uses another model.
     """
     if not chunks:
         return
     settings = settings or get_settings()
-    _require_same_model(settings)
+    if not replace:
+        _require_same_model(settings)
     embeddings = get_embeddings(settings)
     texts = [chunk.page_content for chunk in chunks]
     vectors: list[list[float]] = []
@@ -65,8 +68,9 @@ def add_chunks(
     metadatas = [chunk.metadata for chunk in chunks]
     # Loaded only now, because embedding takes minutes and others may save meanwhile.
     with _lock:
-        _require_same_model(settings)
-        index = load_index(embeddings)
+        if not replace:
+            _require_same_model(settings)
+        index = None if replace else load_index(embeddings)
         if index is None:
             index = FAISS.from_embeddings(pairs, embeddings, metadatas, ids)
         else:

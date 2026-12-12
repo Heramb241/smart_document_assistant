@@ -1,1 +1,208 @@
-"""Tests for core/ingest.py."""
+"""Tests for core/ingest.py. Uses fake embeddings, no Ollama needed."""
+
+from pathlib import Path
+
+import pytest
+from conftest import FakeEmbeddings
+
+from core import ingest, registry, vectorstore
+from core.config import get_settings
+from core.errors import (
+    EmbeddingMismatchError,
+    FileTooLargeError,
+    NoTextError,
+    ProviderUnavailableError,
+    UnsupportedFileError,
+)
+from core.ingest import process_file
+from core.registry import DocumentRecord
+
+FIXTURES = Path(__file__).parent / "fixtures"
+
+
+@pytest.fixture(autouse=True)
+def database(fake: FakeEmbeddings) -> None:
+    registry.init_db()
+
+
+def upload(name: str) -> DocumentRecord:
+    return process_file(name, (FIXTURES / name).read_bytes())
+
+
+def uploads(tmp_path: Path) -> list[str]:
+    folder = tmp_path / "uploads"
+    return sorted(path.name for path in folder.iterdir()) if folder.exists() else []
+
+
+def search(question: str) -> list[dict[str, object]]:
+    ids = [document.id for document in registry.list_documents()]
+    found = vectorstore.get_retriever(ids, 1).invoke(question)
+    return [document.metadata for document in found]
+
+
+def test_pdf_is_stored_and_searchable(tmp_path: Path) -> None:
+    steps: list[tuple[str, float]] = []
+    data = (FIXTURES / "sample.pdf").read_bytes()
+    record = process_file(
+        "My report.PDF", data, lambda step, fraction: steps.append((step, fraction))
+    )
+    assert (record.status, record.page_count, record.chunk_count) == ("ready", 3, 3)
+    assert (record.embed_model, record.duplicate) == ("ollama:first", False)
+    assert uploads(tmp_path) == [f"{record.id}.pdf"]
+    assert registry.get_chunk_ids(record.id) == [f"{record.id}-{n}" for n in range(3)]
+    assert search("The warranty lasts two years.") == [
+        {
+            "doc_id": record.id,
+            "source": "My report.PDF",
+            "page": 3,
+            "chunk_index": 2,
+        }
+    ]
+    assert steps == [
+        ("Reading", 0.0),
+        ("Splitting", 0.0),
+        ("Embedding", 0.0),
+        ("Embedding", 1.0),
+        ("Done", 1.0),
+    ]
+
+
+@pytest.mark.parametrize("name", ["sample.docx", "sample.txt", "sample.md"])
+def test_other_types_have_no_page_count(name: str) -> None:
+    record = upload(name)
+    assert (record.status, record.page_count, record.chunk_count) == ("ready", None, 1)
+
+
+def test_long_text_is_split_with_the_given_settings() -> None:
+    settings = get_settings().model_copy(update={"chunk_size": 50, "chunk_overlap": 5})
+    record = process_file("long.txt", b"some words " * 100, settings=settings)
+    assert record.chunk_count > 20
+
+
+def test_duplicate_is_not_processed_again(fake: FakeEmbeddings, tmp_path: Path) -> None:
+    first = upload("sample.txt")
+    again = process_file("renamed.txt", (FIXTURES / "sample.txt").read_bytes())
+    assert (again.id, again.duplicate, again.file_name) == (
+        first.id,
+        True,
+        "sample.txt",
+    )
+    assert fake.batches == [1]
+    assert len(uploads(tmp_path)) == 1
+
+
+@pytest.mark.parametrize(
+    ("name", "data", "error"),
+    [
+        ("table.xlsx", b"x", UnsupportedFileError),
+        ("big.txt", b"x" * (1024 * 1024 + 1), FileTooLargeError),
+        ("empty.txt", b"", NoTextError),
+    ],
+)
+def test_invalid_files_are_not_stored(
+    tmp_path: Path, name: str, data: bytes, error: type[Exception]
+) -> None:
+    settings = get_settings().model_copy(update={"max_file_mb": 1})
+    with pytest.raises(error):
+        process_file(name, data, settings=settings)
+    assert registry.list_documents() == []
+    assert uploads(tmp_path) == []
+
+
+def test_scanned_pdf_is_marked_failed(tmp_path: Path) -> None:
+    with pytest.raises(NoTextError):
+        upload("no_text.pdf")
+    [record] = registry.list_documents()
+    assert (record.status, record.error_message) == (
+        "failed",
+        "No readable text found",
+    )
+    assert uploads(tmp_path) == []
+
+
+def test_failed_embedding_can_be_retried(fake: FakeEmbeddings, tmp_path: Path) -> None:
+    good = upload("sample.txt")
+    fake.fail_after = 1
+    with pytest.raises(ProviderUnavailableError):
+        upload("sample.pdf")
+    assert registry.list_documents()[0].status == "failed"
+    assert uploads(tmp_path) == [f"{good.id}.txt"]
+    assert search("anything")[0]["doc_id"] == good.id
+
+    fake.fail_after = None
+    assert upload("sample.pdf").status == "ready"
+    assert len(registry.list_documents()) == 2
+
+
+def test_stopped_script_does_not_leave_the_document_stuck(tmp_path: Path) -> None:
+    class StopScript(BaseException):
+        pass
+
+    def stop(step: str, fraction: float) -> None:
+        if step == "Embedding":
+            raise StopScript
+
+    with pytest.raises(StopScript):
+        process_file("note.txt", b"hello", stop)
+    assert registry.list_documents()[0].status == "failed"
+    assert uploads(tmp_path) == []
+    assert process_file("note.txt", b"hello").status == "ready"
+
+
+def test_cleanup_removes_what_a_crash_left(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    good = upload("sample.txt")
+
+    def crash(*args: object) -> None:
+        raise RuntimeError("power cut")
+
+    # The vectors are saved, then nothing after that runs.
+    with monkeypatch.context() as patch:
+        patch.setattr(registry, "mark_ready", crash)
+        patch.setattr(registry, "mark_failed", crash)
+        with pytest.raises(RuntimeError):
+            upload("sample.pdf")
+    assert len(uploads(tmp_path)) == 2
+
+    assert ingest.cleanup_stuck() == 1
+    assert uploads(tmp_path) == [f"{good.id}.txt"]
+    retriever = vectorstore.get_retriever(
+        [document.id for document in registry.list_documents()], 10
+    )
+    assert [found.metadata["doc_id"] for found in retriever.invoke("x")] == [good.id]
+
+
+def test_reindex_switches_to_another_model(fake: FakeEmbeddings) -> None:
+    pdf, text = upload("sample.pdf"), upload("sample.txt")
+    with pytest.raises(NoTextError):
+        upload("no_text.pdf")
+    settings = get_settings().model_copy(
+        update={"ollama_embed_model": "second", "chunk_size": 20, "chunk_overlap": 0}
+    )
+    with pytest.raises(EmbeddingMismatchError):
+        process_file("new.txt", b"new", settings=settings)
+
+    steps: list[str] = []
+    assert ingest.reindex_all(lambda step, _: steps.append(step), settings) == 2
+    assert steps[0] == "Reading" and steps[-1] == "Done"
+    assert vectorstore.index_embed_model() == "ollama:second"
+    for document in (pdf, text):
+        saved = registry.get_document(document.id)
+        assert saved is not None and saved.embed_model == "ollama:second"
+        assert saved.chunk_count > document.chunk_count
+        assert len(registry.get_chunk_ids(document.id)) == saved.chunk_count
+
+
+def test_failed_reindex_keeps_the_old_index(fake: FakeEmbeddings) -> None:
+    record = upload("sample.txt")
+    fake.fail_after = 0
+    settings = get_settings().model_copy(update={"ollama_embed_model": "second"})
+    with pytest.raises(ProviderUnavailableError):
+        ingest.reindex_all(settings=settings)
+    assert vectorstore.index_embed_model() == "ollama:first"
+    assert search("anything")[0]["doc_id"] == record.id
+
+
+def test_reindex_without_documents() -> None:
+    assert ingest.reindex_all() == 0

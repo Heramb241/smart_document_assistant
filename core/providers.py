@@ -1,5 +1,6 @@
 """Factory for Ollama chat models and embeddings."""
 
+import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 
@@ -14,6 +15,21 @@ from core.errors import ProviderUnavailableError
 # A 7B model on a laptop CPU can take over a minute to send its first token.
 REQUEST_TIMEOUT_S = 300
 CHECK_TIMEOUT_S = 5
+RETRY_DELAYS_S = (1, 2)
+
+
+class RetryTransport(httpx.HTTPTransport):
+    """Sends a request again when Ollama answers with a server error."""
+
+    def handle_request(self, request: httpx.Request) -> httpx.Response:
+        """Send the request, with up to two retries on a 5xx answer."""
+        for delay in RETRY_DELAYS_S:
+            response = super().handle_request(request)
+            if response.status_code < 500:
+                return response
+            response.close()
+            time.sleep(delay)
+        return super().handle_request(request)
 
 
 def get_llm(settings: Settings, streaming: bool = True) -> BaseChatModel:
@@ -24,6 +40,7 @@ def get_llm(settings: Settings, streaming: bool = True) -> BaseChatModel:
         temperature=settings.temperature,
         disable_streaming=not streaming,
         client_kwargs={"timeout": REQUEST_TIMEOUT_S},
+        sync_client_kwargs={"transport": RetryTransport()},
     )
 
 
@@ -33,6 +50,7 @@ def get_embeddings(settings: Settings) -> Embeddings:
         model=_require_model(settings.ollama_embed_model, "OLLAMA_EMBED_MODEL"),
         base_url=settings.ollama_base_url,
         client_kwargs={"timeout": REQUEST_TIMEOUT_S},
+        sync_client_kwargs={"transport": RetryTransport()},
     )
 
 

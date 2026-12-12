@@ -49,13 +49,13 @@ Rule: **UI never talks to FAISS, SQLite or providers directly.** It only calls f
 ### Ingestion
 1. UI receives uploaded file bytes.
 2. `ingest.process_file()` computes SHA-256. If the hash is in the registry, return "already indexed".
-3. Save original to `data/uploads/{doc_id}{ext}`.
+3. Insert a row in the SQLite `documents` table (status `processing`) and save the original to `data/uploads/{doc_id}{ext}`.
 4. Load with the matching loader → list of LangChain `Document`s with `page` metadata.
 5. If total extracted text is empty → raise `NoTextError`.
 6. Split with `RecursiveCharacterTextSplitter` (size/overlap from settings).
 7. Add metadata to each chunk: `doc_id`, `source` (file name), `page`, `chunk_index`.
-8. Embed and add to FAISS. Save index to `data/index/`.
-9. Insert row in SQLite `documents` table (status `ready`).
+8. Store the chunk ids in SQLite, then embed and add to FAISS. Save index to `data/index/`.
+9. Set the row's status to `ready`. If any step fails, set it to `failed` and remove the saved file.
 10. Steps 7–9 happen in a write-then-commit order: index saved to a temp folder and swapped in only on success, so a failure never corrupts the live index.
 
 ### Question answering
@@ -90,6 +90,7 @@ smart-doc-assistant/
 │   └── app.db
 ├── tests/
 │   ├── fixtures/              # small sample PDF, DOCX, TXT, MD
+│   ├── conftest.py            # shared fakes
 │   ├── test_config.py
 │   ├── test_smoke.py
 │   ├── test_providers.py

@@ -7,7 +7,7 @@
 - All public functions have type hints and docstrings.
 - Inputs validated at the start of each function.
 - Errors are raised as exceptions from `core/errors.py`. No returning `None` to mean "failed".
-- Long-running work reports progress through an optional `on_progress: Callable[[str, float], None]` callback (step name, 0–1).
+- Long-running work reports progress through an optional `on_progress: Callable[[str, float], None]` callback (step name, progress within that step 0–1).
 - No function in `core/` imports `streamlit`.
 
 ## 2. Internal API
@@ -45,6 +45,10 @@ process_file(file_name: str, data: bytes, on_progress=None,
 
 reindex_all(on_progress=None, settings: Settings | None = None) -> int
     # number of docs re-indexed
+
+cleanup_stuck() -> int
+    # removes the files and vectors of documents left in "processing" by a crash
+    # call once per app process, not per browser session
 ```
 `settings=None` means `get_settings()`. The settings panel passes its own `Settings`. Same for `answer_question`.
 
@@ -60,6 +64,7 @@ mark_ready(doc_id, chunk_count, page_count) -> None
 mark_failed(doc_id, message: str) -> None
     # both raise ValueError unless the status is "processing"
 add_chunks(doc_id, chunk_rows) -> None             # rows: (chunk id, chunk index, page)
+replace_chunks(doc_id, chunk_rows, embed_model) -> None    # after a re-index
 get_chunk_ids(doc_id) -> list[str]
 delete_document(doc_id) -> None
 cleanup_stuck() -> int
@@ -70,7 +75,8 @@ cleanup_stuck() -> int
 load_index(embeddings) -> FAISS | None
 add_chunks(chunks: list[Document], ids: list[str],
            settings: Settings | None = None,
-           on_progress: Callable[[float], None] | None = None) -> None
+           on_progress: Callable[[float], None] | None = None,
+           replace: bool = False) -> None    # replace=True rebuilds the whole index
     # embeds in batches, then saves atomically. on_progress gets 0-1
     # raises EmbeddingMismatchError, ProviderUnavailableError
 delete_chunks(ids: list[str]) -> None                        # unknown ids are ignored

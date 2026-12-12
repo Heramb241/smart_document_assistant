@@ -46,6 +46,12 @@ def test_windows_text_encodings(tmp_path: Path, encoding: str) -> None:
     assert load_file(path)[0].page_content == "Café – 5 €"
 
 
+def test_windows_line_endings_become_paragraph_breaks(tmp_path: Path) -> None:
+    path = tmp_path / "note.md"
+    path.write_bytes(b"one\r\n\r\ntwo")
+    assert load_file(path)[0].page_content == "one\n\ntwo"
+
+
 @pytest.mark.parametrize("name", ["table.xlsx", "noextension"])
 def test_unsupported_types(name: str) -> None:
     with pytest.raises(UnsupportedFileError):

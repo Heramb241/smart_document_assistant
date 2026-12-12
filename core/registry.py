@@ -128,10 +128,19 @@ def mark_failed(doc_id: str, message: str) -> None:
 def add_chunks(doc_id: str, chunk_rows: Iterable[tuple[str, int, int | None]]) -> None:
     """Store (chunk id, chunk index, page) rows. All of them or none."""
     with _connect() as conn:
-        conn.executemany(
-            "INSERT INTO chunks (id, document_id, chunk_index, page)"
-            " VALUES (?, ?, ?, ?)",
-            [(chunk_id, doc_id, index, page) for chunk_id, index, page in chunk_rows],
+        _insert_chunks(conn, doc_id, chunk_rows)
+
+
+def replace_chunks(
+    doc_id: str, chunk_rows: list[tuple[str, int, int | None]], embed_model: str
+) -> None:
+    """Swap a document's chunk rows and embedding model after a re-index."""
+    with _connect() as conn:
+        conn.execute("DELETE FROM chunks WHERE document_id = ?", (doc_id,))
+        _insert_chunks(conn, doc_id, chunk_rows)
+        conn.execute(
+            "UPDATE documents SET chunk_count = ?, embed_model = ? WHERE id = ?",
+            (len(chunk_rows), embed_model, doc_id),
         )
 
 
@@ -175,6 +184,17 @@ def _connect() -> Iterator[sqlite3.Connection]:
             yield conn
     finally:
         conn.close()
+
+
+def _insert_chunks(
+    conn: sqlite3.Connection,
+    doc_id: str,
+    chunk_rows: Iterable[tuple[str, int, int | None]],
+) -> None:
+    conn.executemany(
+        "INSERT INTO chunks (id, document_id, chunk_index, page) VALUES (?, ?, ?, ?)",
+        [(chunk_id, doc_id, index, page) for chunk_id, index, page in chunk_rows],
+    )
 
 
 def _require_processing(updated: int, doc_id: str) -> None:
