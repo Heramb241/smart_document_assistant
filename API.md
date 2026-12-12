@@ -24,6 +24,7 @@ get_llm(settings, streaming: bool = True) -> BaseChatModel
 get_embeddings(settings) -> Embeddings
 embed_model_id(settings) -> str        # e.g. "ollama:<model>"
 check_provider(settings) -> None       # raises ProviderUnavailableError
+provider_errors(settings)              # context manager, wrap every model call in it
 ```
 
 ### `core/loaders.py`
@@ -108,7 +109,7 @@ ChatTurn: { role: "user" | "assistant", content: str }
 | `UnsupportedFileError` | Bad extension | "isn't supported…" |
 | `FileTooLargeError` | Over MAX_FILE_MB | "is larger than 50 MB" |
 | `NoTextError` | Empty extraction | "No readable text found…" |
-| `ProviderUnavailableError` | Connection refused / timeout | "Can't reach Ollama…" |
+| `ProviderUnavailableError` | Connection refused / timeout, model not pulled, model name not set | The exception's own message: "Can't reach Ollama…", "Ollama took too long…", "Ollama doesn't have the model…", "Set … in your .env file." |
 | `EmbeddingMismatchError` | Settings model ≠ index model | "Re-index to keep searching." |
 
 ## 5. External APIs
@@ -131,7 +132,7 @@ None.
 
 ## 8. Environment variables
 
-`OLLAMA_BASE_URL`, `OLLAMA_CHAT_MODEL`, `OLLAMA_EMBED_MODEL`, `CHUNK_SIZE`, `CHUNK_OVERLAP`, `TOP_K`, `MAX_FILE_MB`, `DATA_DIR`, optional `APP_PASSWORD`.
+`OLLAMA_BASE_URL`, `OLLAMA_CHAT_MODEL`, `OLLAMA_EMBED_MODEL`, `CHUNK_SIZE`, `CHUNK_OVERLAP`, `TOP_K`, `TEMPERATURE`, `MAX_FILE_MB`, `DATA_DIR`, optional `APP_PASSWORD`.
 
 ## 9. Privacy and failure handling
 

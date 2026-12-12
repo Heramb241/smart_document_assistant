@@ -1,0 +1,97 @@
+"""Tests for core/providers.py. No Ollama needed."""
+
+import httpx
+import pytest
+from langchain_ollama import ChatOllama, OllamaEmbeddings
+
+from core import providers
+from core.config import Settings
+from core.errors import ProviderUnavailableError
+
+
+@pytest.fixture
+def settings() -> Settings:
+    return Settings(
+        ollama_base_url="http://localhost:11434/",
+        ollama_chat_model="chat:7b",
+        ollama_embed_model="embed",
+        temperature=0.3,
+    )
+
+
+def fake_get(
+    monkeypatch: pytest.MonkeyPatch, result: httpx.Response | Exception
+) -> None:
+    def get(url: str, timeout: float) -> httpx.Response:
+        assert url == "http://localhost:11434/api/tags"
+        if isinstance(result, Exception):
+            raise result
+        result.request = httpx.Request("GET", url)
+        return result
+
+    monkeypatch.setattr(httpx, "get", get)
+
+
+def tags(*names: str) -> httpx.Response:
+    return httpx.Response(200, json={"models": [{"name": name} for name in names]})
+
+
+def test_factories_apply_settings(settings: Settings) -> None:
+    llm = providers.get_llm(settings, streaming=False)
+    assert isinstance(llm, ChatOllama)
+    assert (llm.model, llm.temperature) == ("chat:7b", 0.3)
+    assert llm.disable_streaming is True
+    assert providers.get_llm(settings).disable_streaming is False
+
+    embeddings = providers.get_embeddings(settings)
+    assert isinstance(embeddings, OllamaEmbeddings)
+    assert embeddings.model == "embed"
+    assert providers.embed_model_id(settings) == "ollama:embed"
+
+
+def test_blank_model_names_the_env_var(settings: Settings) -> None:
+    blank = settings.model_copy(
+        update={"ollama_chat_model": "", "ollama_embed_model": ""}
+    )
+    with pytest.raises(ProviderUnavailableError, match="OLLAMA_CHAT_MODEL"):
+        providers.get_llm(blank)
+    with pytest.raises(ProviderUnavailableError, match="OLLAMA_EMBED_MODEL"):
+        providers.get_embeddings(blank)
+
+
+def test_check_passes_when_both_models_are_pulled(
+    monkeypatch: pytest.MonkeyPatch, settings: Settings
+) -> None:
+    fake_get(monkeypatch, tags("chat:7b", "embed:latest"))
+    providers.check_provider(settings)
+
+
+@pytest.mark.parametrize(
+    ("result", "message"),
+    [
+        (httpx.ConnectError("raw detail"), "Can't reach Ollama at localhost:11434"),
+        (httpx.ReadTimeout("raw detail"), "took too long"),
+        (httpx.Response(500, text="raw detail"), "Can't reach Ollama"),
+        (tags("chat:7b"), "ollama pull embed"),
+        (tags("chat:13b", "embed:latest"), "ollama pull chat:7b"),
+    ],
+)
+def test_check_failures_are_mapped(
+    monkeypatch: pytest.MonkeyPatch,
+    settings: Settings,
+    result: httpx.Response | Exception,
+    message: str,
+) -> None:
+    fake_get(monkeypatch, result)
+    with pytest.raises(ProviderUnavailableError, match=message) as error:
+        providers.check_provider(settings)
+    assert "raw detail" not in str(error.value)
+
+
+def test_refused_model_call_is_mapped(settings: Settings) -> None:
+    offline = settings.model_copy(update={"ollama_base_url": "http://127.0.0.1:1"})
+    with (
+        pytest.raises(ProviderUnavailableError, match="127.0.0.1:1"),
+        providers.provider_errors(offline),
+    ):
+        providers.get_embeddings(offline).embed_query("hello")
