@@ -1,1 +1,133 @@
 """Tests for core/registry.py."""
+
+import sqlite3
+from collections.abc import Iterator
+from contextlib import closing
+from pathlib import Path
+
+import pytest
+
+from core import registry
+from core.config import get_settings
+from core.registry import DocumentRecord
+
+
+@pytest.fixture(autouse=True)
+def db_path(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[Path]:
+    """Point the registry at an empty temp database."""
+    monkeypatch.setenv("DATA_DIR", str(tmp_path / "data"))
+    get_settings.cache_clear()
+    registry.init_db()
+    yield tmp_path / "data" / "app.db"
+    get_settings.cache_clear()
+
+
+def create(file_hash: str, file_ext: str = ".pdf", size: int = 10) -> DocumentRecord:
+    return registry.create_document(
+        "report.pdf", file_ext, file_hash, size, "ollama:embed"
+    )
+
+
+def test_init_db_keeps_existing_data(db_path: Path) -> None:
+    doc = create("a")
+    registry.init_db()
+    assert registry.get_document(doc.id) == doc
+    with closing(sqlite3.connect(db_path)) as conn:
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 1
+        assert conn.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
+
+
+def test_failed_migration_leaves_nothing_behind(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("DATA_DIR", str(tmp_path / "other"))
+    get_settings.cache_clear()
+
+    def broken(conn: sqlite3.Connection) -> None:
+        conn.execute("CREATE TABLE documents (id TEXT)")
+        raise RuntimeError("crash")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(registry, "_migrate_1", broken)
+        with pytest.raises(RuntimeError):
+            registry.init_db()
+    registry.init_db()
+    assert registry.list_documents() == []
+
+
+def test_lookup_and_newest_first() -> None:
+    first, second = create("a"), create("b")
+    assert first.status == "processing"
+    assert registry.list_documents() == [second, first]
+    assert registry.find_by_hash("a") == first
+    assert registry.find_by_hash("missing") is None
+    assert registry.get_document("missing") is None
+
+
+@pytest.mark.parametrize(
+    ("file_hash", "file_ext", "size"),
+    [("a", ".pdf", 10), ("b", ".xlsx", 10), ("b", ".pdf", 0)],
+)
+def test_bad_rows_are_rejected(file_hash: str, file_ext: str, size: int) -> None:
+    create("a")
+    with pytest.raises(sqlite3.IntegrityError):
+        create(file_hash, file_ext, size)
+    assert len(registry.list_documents()) == 1
+
+
+def test_unknown_status_is_rejected(db_path: Path) -> None:
+    create("a")
+    with (
+        closing(sqlite3.connect(db_path)) as conn,
+        pytest.raises(sqlite3.IntegrityError),
+    ):
+        conn.execute("UPDATE documents SET status = 'other'")
+
+
+def test_status_only_leaves_processing() -> None:
+    ready, failed = create("a"), create("b")
+    registry.mark_ready(ready.id, chunk_count=5, page_count=2)
+    registry.mark_failed(failed.id, "No readable text")
+
+    saved = registry.get_document(ready.id)
+    assert saved is not None
+    assert (saved.status, saved.chunk_count, saved.page_count) == ("ready", 5, 2)
+    saved = registry.get_document(failed.id)
+    assert saved is not None
+    assert (saved.status, saved.error_message) == ("failed", "No readable text")
+
+    with pytest.raises(ValueError):
+        registry.mark_failed(ready.id, "late")
+    with pytest.raises(ValueError):
+        registry.mark_ready(failed.id, 1, None)
+    with pytest.raises(ValueError):
+        registry.mark_ready("missing", 1, None)
+
+
+def test_chunks_are_ordered_atomic_and_deleted_with_the_document() -> None:
+    doc, other = create("a"), create("b")
+    registry.add_chunks(doc.id, [("c2", 1, None), ("c1", 0, 1)])
+    registry.add_chunks(other.id, [("o1", 0, 1)])
+    assert registry.get_chunk_ids(doc.id) == ["c1", "c2"]
+
+    with pytest.raises(sqlite3.IntegrityError):
+        registry.add_chunks(doc.id, [("c3", 2, 1), ("c4", 0, 1)])
+    assert registry.get_chunk_ids(doc.id) == ["c1", "c2"]
+    with pytest.raises(sqlite3.IntegrityError):
+        registry.add_chunks("missing", [("c5", 0, 1)])
+
+    registry.delete_document(doc.id)
+    assert registry.get_chunk_ids(doc.id) == []
+    assert registry.list_documents() == [other]
+    assert registry.get_chunk_ids(other.id) == ["o1"]
+
+
+def test_cleanup_only_touches_processing_rows() -> None:
+    ready, stuck = create("a"), create("b")
+    registry.mark_ready(ready.id, 1, 1)
+    assert registry.cleanup_stuck() == 1
+    assert registry.cleanup_stuck() == 0
+    saved = registry.get_document(stuck.id)
+    assert saved is not None and saved.status == "failed" and saved.error_message
+    saved = registry.get_document(ready.id)
+    assert saved is not None and saved.status == "ready"

@@ -54,10 +54,12 @@ init_db() -> None
 list_documents() -> list[DocumentRecord]           # ordered by created_at desc
 get_document(doc_id: str) -> DocumentRecord | None
 find_by_hash(file_hash: str) -> DocumentRecord | None
-create_document(...) -> DocumentRecord
+create_document(file_name, file_ext, file_hash, file_size_bytes,
+                embed_model) -> DocumentRecord     # status "processing"
 mark_ready(doc_id, chunk_count, page_count) -> None
 mark_failed(doc_id, message: str) -> None
-add_chunks(doc_id, chunk_rows) -> None
+    # both raise ValueError unless the status is "processing"
+add_chunks(doc_id, chunk_rows) -> None             # rows: (chunk id, chunk index, page)
 get_chunk_ids(doc_id) -> list[str]
 delete_document(doc_id) -> None
 cleanup_stuck() -> int
