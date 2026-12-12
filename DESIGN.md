@@ -71,6 +71,9 @@ Dark mode: let Streamlit's built-in dark theme handle it. Don't hardcode colors 
 | Scanned PDF | `st.error` | "No readable text found in scan.pdf. Scanned PDFs aren't supported yet." |
 | Wrong file type | `st.error` | "file.xlsx isn't supported. Use PDF, DOCX, TXT or MD." |
 | Ollama not running | `st.error` | "Can't reach Ollama at localhost:11434. Start it with `ollama serve`." |
+| Ollama too slow | `st.error` | "Ollama took too long to answer. Try again or use a smaller model." |
+| Model not pulled | `st.error` | "Ollama doesn't have the model bge-m3. Pull it with `ollama pull bge-m3`." |
+| Model name not set | `st.error` | "Set OLLAMA_CHAT_MODEL in your .env file." |
 | Answer not found | normal assistant message | "I couldn't find this in the selected documents." |
 | Embedding model changed | `st.warning` + button | "Your documents were indexed with a different embedding model. Re-index to keep searching." |
 
