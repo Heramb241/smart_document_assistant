@@ -1,0 +1,14 @@
+[tool.ruff]
+target-version = "py311"
+
+[tool.ruff.lint]
+# ANN = type hints required, T20 = no print, N = naming (AGENTS.md sections 1 and 5)
+select = ["E", "F", "I", "N", "UP", "B", "ANN", "T20"]
+
+[tool.mypy]
+strict = true
+files = ["app.py", "core", "ui", "scripts", "tests"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

@@ -1,0 +1,151 @@
+# API.md: Smart Document Assistant
+
+> No HTTP API in MVP. The "API" is the public function surface of `core/`, plus the external calls to Ollama. The UI only uses what's listed here.
+
+## 1. Conventions
+
+- All public functions have type hints and docstrings.
+- Inputs validated at the start of each function.
+- Errors are raised as exceptions from `core/errors.py`. No returning `None` to mean "failed".
+- Long-running work reports progress through an optional `on_progress: Callable[[str, float], None]` callback (step name, 0–1).
+- No function in `core/` imports `streamlit`.
+
+## 2. Internal API
+
+### `core/config.py`
+```text
+get_settings() -> Settings
+```
+Reads `.env` / `st.secrets` once, cached. Fields match ARCHITECTURE.md §10.
+
+### `core/providers.py`
+```text
+get_llm(settings, streaming: bool = True) -> BaseChatModel
+get_embeddings(settings) -> Embeddings
+embed_model_id(settings) -> str        # e.g. "ollama:<model>"
+check_provider(settings) -> None       # raises ProviderUnavailableError
+```
+
+### `core/loaders.py`
+```text
+SUPPORTED_EXTENSIONS = {".pdf", ".docx", ".txt", ".md"}
+load_file(path: Path) -> list[Document]   # raises UnsupportedFileError, NoTextError
+```
+
+### `core/ingest.py`
+```text
+process_file(file_name: str, data: bytes, on_progress=None,
+             settings: Settings | None = None) -> DocumentRecord
+    # raises UnsupportedFileError, FileTooLargeError, NoTextError,
+    #        ProviderUnavailableError
+    # returns existing record if hash already indexed (record.duplicate = True)
+
+reindex_all(on_progress=None, settings: Settings | None = None) -> int
+    # number of docs re-indexed
+```
+`settings=None` means `get_settings()`. The settings panel passes its own `Settings`. Same for `answer_question`.
+
+### `core/registry.py`
+```text
+init_db() -> None
+list_documents() -> list[DocumentRecord]           # ordered by created_at desc
+get_document(doc_id: str) -> DocumentRecord | None
+find_by_hash(file_hash: str) -> DocumentRecord | None
+create_document(...) -> DocumentRecord
+mark_ready(doc_id, chunk_count, page_count) -> None
+mark_failed(doc_id, message: str) -> None
+add_chunks(doc_id, chunk_rows) -> None
+get_chunk_ids(doc_id) -> list[str]
+delete_document(doc_id) -> None
+cleanup_stuck() -> int
+```
+
+### `core/vectorstore.py`
+```text
+load_index(embeddings) -> FAISS | None
+add_chunks(chunks: list[Document], ids: list[str]) -> None   # atomic save
+delete_chunks(ids: list[str]) -> None
+get_retriever(doc_ids: list[str], k: int) -> BaseRetriever
+index_embed_model() -> str | None                            # from meta.json
+```
+
+### `core/docs.py`
+```text
+delete(doc_id: str) -> None   # removes vectors, rows, original file, in that order
+```
+
+### `core/qa.py`
+```text
+answer_question(
+    question: str,
+    history: list[ChatTurn],      # last 6 messages
+    doc_ids: list[str],
+    settings: Settings | None = None,
+) -> AnswerStream
+
+AnswerStream:
+    tokens: Iterator[str]         # for st.write_stream
+    sources: list[Source]         # available before streaming starts
+
+Source: { doc_id, file_name, page, snippet (≤300 chars) }
+```
+Raises: `ValueError` (empty question / no doc_ids), `EmbeddingMismatchError`, provider errors.
+
+## 3. Data shapes
+
+```text
+DocumentRecord: id, file_name, file_ext, file_hash, file_size_bytes,
+                page_count, chunk_count, embed_model, status,
+                error_message, created_at, duplicate (bool, not stored)
+
+ChatTurn: { role: "user" | "assistant", content: str }
+```
+
+## 4. Error conventions
+
+| Exception | When | UI copy (DESIGN.md §7) |
+|---|---|---|
+| `UnsupportedFileError` | Bad extension | "isn't supported…" |
+| `FileTooLargeError` | Over MAX_FILE_MB | "is larger than 50 MB" |
+| `NoTextError` | Empty extraction | "No readable text found…" |
+| `ProviderUnavailableError` | Connection refused / timeout | "Can't reach Ollama…" |
+| `EmbeddingMismatchError` | Settings model ≠ index model | "Re-index to keep searching." |
+
+## 5. External APIs
+
+### Ollama
+- Used for: local chat and embeddings.
+- Accessed via `langchain-ollama` (`ChatOllama`, `OllamaEmbeddings`) only, from `providers.py`.
+- Base URL: `OLLAMA_BASE_URL` (default `http://localhost:11434`).
+- No auth. Models must be pulled first (`ollama pull <model>`).
+- `check_provider()` calls the Ollama tags endpoint with `httpx` to confirm it's running and the models exist.
+
+## 6. Webhooks
+
+None.
+
+## 7. Rate limiting
+
+- Outbound: not needed, Ollama is local. Embedding of large files done in batches.
+- Inbound: not needed for local single-user. If deployed, limit questions per session (e.g. 30/min) in `ui/state.py`.
+
+## 8. Environment variables
+
+`OLLAMA_BASE_URL`, `OLLAMA_CHAT_MODEL`, `OLLAMA_EMBED_MODEL`, `CHUNK_SIZE`, `CHUNK_OVERLAP`, `TOP_K`, `MAX_FILE_MB`, `DATA_DIR`, optional `APP_PASSWORD`.
+
+## 9. Privacy and failure handling
+
+- Never log document text, prompts or secrets. Log doc ids, sizes, timings, error types.
+- If embedding fails halfway through a file, nothing is written to the live index and the document is marked `failed`.
+- If the LLM fails mid-stream, keep what streamed, add "(answer cut off, try again)" and show sources anyway.
+
+## 10. Future HTTP API (v2, not built now)
+
+If needed, wrap `core/` with FastAPI:
+
+| Method | Path | Maps to |
+|---|---|---|
+| POST | `/documents` | `ingest.process_file` |
+| GET | `/documents` | `registry.list_documents` |
+| DELETE | `/documents/{id}` | `docs.delete` |
+| POST | `/ask` (SSE stream) | `qa.answer_question` |

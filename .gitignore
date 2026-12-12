@@ -1,0 +1,10 @@
+.env
+.streamlit/secrets.toml
+data/
+__pycache__/
+.venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.idea/
+VIBE_CODING_GUIDE.md
