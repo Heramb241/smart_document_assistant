@@ -146,7 +146,7 @@ Phase 13 Evaluation and release check
 **Goal:** One place that builds the Ollama chat model and embeddings, and turns Ollama failures into the app's own errors.
 
 **Tasks**
-- 4.1 `get_llm(settings, streaming=True)`: `ChatOllama` with model, temperature, base URL and a 60 s timeout.
+- 4.1 `get_llm(settings, streaming=True)`: `ChatOllama` with model, temperature, base URL and a 300 s timeout.
 - 4.2 `get_embeddings(settings)`: `OllamaEmbeddings`.
 - 4.3 `embed_model_id(settings)` returning `"ollama:<model>"`.
 - 4.4 `check_provider(settings)`: call the tags endpoint at `OLLAMA_BASE_URL` with `httpx` (C7) and confirm both configured models are pulled.

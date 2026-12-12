@@ -90,6 +90,9 @@ smart-doc-assistant/
 │   └── app.db
 ├── tests/
 │   ├── fixtures/              # small sample PDF, DOCX, TXT, MD
+│   ├── test_config.py
+│   ├── test_smoke.py
+│   ├── test_providers.py
 │   ├── test_loaders.py
 │   ├── test_ingest.py
 │   ├── test_registry.py
@@ -152,6 +155,7 @@ OLLAMA_EMBED_MODEL=            # e.g. an embedding model you've pulled
 CHUNK_SIZE=1000
 CHUNK_OVERLAP=150
 TOP_K=4
+TEMPERATURE=0.1
 MAX_FILE_MB=50
 DATA_DIR=./data
 ```
@@ -161,7 +165,7 @@ DATA_DIR=./data
 - Custom exceptions in `core/errors.py`: `UnsupportedFileError`, `FileTooLargeError`, `NoTextError`, `ProviderUnavailableError`, `EmbeddingMismatchError`.
 - `core/` raises these; `ui/` catches them and shows the copy from DESIGN.md §7.
 - Unknown exceptions: log full traceback to console, show a generic "Something went wrong" message. Never show secrets or raw provider responses.
-- Provider calls: timeout 60 s, retry up to 2 times on 5xx with backoff.
+- Provider calls: timeout 300 s (local models on a CPU are slow to start answering), retry up to 2 times on 5xx with backoff.
 
 ## 12. Security boundaries
 

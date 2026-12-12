@@ -23,6 +23,7 @@ class Settings(BaseSettings):
     chunk_size: int = Field(default=1000, gt=0)
     chunk_overlap: int = Field(default=150, ge=0)
     top_k: int = Field(default=4, ge=1)
+    temperature: float = Field(default=0.1, ge=0)
     max_file_mb: int = Field(default=50, gt=0)
     data_dir: Path = Path("./data")
 
