@@ -65,6 +65,7 @@ Dark mode: let Streamlit's built-in dark theme handle it. Don't hardcode colors 
 | Situation | Component | Copy |
 |---|---|---|
 | No documents | `st.info` in main area | "Upload a document in the sidebar to start asking questions." |
+| Upload box | `st.file_uploader` label | "Drop a PDF, DOCX, TXT or MD file" |
 | Docs present, no chat yet | chat placeholder | "Ask anything about your documents" |
 | No docs selected | `st.warning` | "Select at least one document to search." |
 | Processing | `st.status` | "Processing report.pdf…" with steps |
@@ -72,9 +73,11 @@ Dark mode: let Streamlit's built-in dark theme handle it. Don't hardcode colors 
 | Wrong file type | `st.error` | "file.xlsx isn't supported. Use PDF, DOCX, TXT or MD." |
 | Ollama not running | `st.error` | "Can't reach Ollama at localhost:11434. Start it with `ollama serve`." |
 | Ollama too slow | `st.error` | "Ollama took too long to answer. Try again or use a smaller model." |
+| Not enough memory | `st.error` | "Ollama doesn't have enough free memory to run the model. Close other apps or use a smaller model." |
 | Model not pulled | `st.error` | "Ollama doesn't have the model bge-m3. Pull it with `ollama pull bge-m3`." |
 | Model name not set | `st.error` | "Set OLLAMA_CHAT_MODEL in your .env file." |
 | Answer not found | normal assistant message | "I couldn't find this in the selected documents." |
+| Library can't be read | `st.error` + "Reset library" button, nothing else on the page | "Your document library can't be read. Reset it to start with an empty library. Your old files are kept in a backup folder inside the data folder." |
 | Embedding model changed | `st.warning` + button | "Your documents were indexed with a different embedding model. Re-index to keep searching." |
 
 ## 8. Responsive behavior
@@ -87,7 +90,7 @@ Dark mode: let Streamlit's built-in dark theme handle it. Don't hardcode colors 
 - Never use color alone to show state. Every status has text.
 - All custom HTML (if any) needs real text, not icons only.
 - Keep contrast at WCAG AA (the theme above passes).
-- Buttons have clear verbs: "Delete", "Re-index all", "Clear chat".
+- Buttons have clear verbs: "Delete", "Re-index all", "Reset library", "Clear chat".
 
 ## 10. Page-level layout
 

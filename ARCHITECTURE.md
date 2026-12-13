@@ -101,12 +101,16 @@ smart-doc-assistant/
 │   ├── test_registry.py
 │   ├── test_docs.py
 │   ├── test_ui.py
-│   └── test_qa.py
+│   ├── test_qa.py
+│   ├── test_release.py        # Phase 13 checks that run without Ollama
+│   └── eval_questions.json    # eval set for fixtures/eval_handbook.pdf
 ├── .streamlit/config.toml
 ├── .env.example
 ├── .gitignore
 ├── pyproject.toml             # ruff, mypy and pytest settings
-├── scripts/check.py           # lint, format check, type check, tests
+├── scripts/
+│   ├── check.py               # lint, format check, type check, tests
+│   └── run_eval.py            # answer-quality eval against local Ollama
 ├── requirements.txt
 ├── README.md
 └── PRD.md, DESIGN.md, ARCHITECTURE.md, DATABASE.md, API.md, AGENTS.md
@@ -167,7 +171,7 @@ DATA_DIR=./data
 
 ## 11. Error handling
 
-- Custom exceptions in `core/errors.py`: `UnsupportedFileError`, `FileTooLargeError`, `NoTextError`, `ProviderUnavailableError`, `EmbeddingMismatchError`.
+- Custom exceptions in `core/errors.py`: `UnsupportedFileError`, `FileTooLargeError`, `NoTextError`, `ProviderUnavailableError`, `EmbeddingMismatchError`, `RegistryUnreadableError`.
 - `core/` raises these; `ui/` catches them and shows the copy from DESIGN.md §7.
 - Unknown exceptions: log full traceback to console, show a generic "Something went wrong" message. Never show secrets or raw provider responses.
 - Provider calls: timeout 300 s (local models on a CPU are slow to start answering), retry up to 2 times on 5xx with backoff.

@@ -14,7 +14,11 @@ class NoTextError(Exception):
 
 
 class ProviderUnavailableError(Exception):
-    """Ollama refused the connection or timed out."""
+    """Ollama can't be reached, timed out, or can't run the model."""
+
+
+class RegistryUnreadableError(Exception):
+    """The document database is damaged."""
 
 
 class EmbeddingMismatchError(Exception):

@@ -9,6 +9,7 @@ import pytest
 
 from core import registry
 from core.config import get_settings
+from core.errors import RegistryUnreadableError
 from core.registry import DocumentRecord
 
 
@@ -131,3 +132,36 @@ def test_cleanup_only_touches_processing_rows() -> None:
     assert saved is not None and saved.status == "failed" and saved.error_message
     saved = registry.get_document(ready.id)
     assert saved is not None and saved.status == "ready"
+
+
+def test_a_damaged_database_is_reported(db_path: Path) -> None:
+    db_path.write_bytes(b"not a database" * 100)
+    with pytest.raises(RegistryUnreadableError):
+        registry.init_db()
+    with pytest.raises(RegistryUnreadableError):
+        registry.list_documents()
+
+
+def test_damage_past_the_header_is_found_at_startup(db_path: Path) -> None:
+    for number in range(50):
+        create(str(number))
+    data = bytearray(db_path.read_bytes())
+    data[4096:] = b"\xff" * (len(data) - 4096)  # Keep the header page.
+    db_path.write_bytes(data)
+    with pytest.raises(RegistryUnreadableError):
+        registry.init_db()
+
+
+def test_a_locked_database_is_not_called_damaged(
+    db_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    connect = sqlite3.connect
+
+    def impatient(path: Path) -> sqlite3.Connection:
+        return connect(path, timeout=0)
+
+    monkeypatch.setattr(sqlite3, "connect", impatient)
+    with closing(connect(db_path)) as other:
+        other.execute("BEGIN IMMEDIATE")
+        with pytest.raises(sqlite3.OperationalError, match="locked"):
+            create("a")

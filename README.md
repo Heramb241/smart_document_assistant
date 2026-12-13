@@ -4,7 +4,7 @@ Chat with any document and get instant, context-aware answers. Upload a document
 
 Built with LangChain, Ollama, FAISS and Streamlit.
 
-**Status:** upload, chat with sources and settings work. Evaluation is still to do.
+**Status:** upload, chat with sources and settings work. The answer-quality targets are met. Speed targets and two release checks are still open.
 
 ## Setup
 
@@ -35,6 +35,31 @@ Documents are searched with the embedding model they were indexed with. When you
 If you change `MAX_FILE_MB`, change `maxUploadSize` in `.streamlit/config.toml` too.
 
 **Privacy:** documents and questions stay on your machine, as long as you use local Ollama models and `OLLAMA_BASE_URL` points to this machine.
+
+## Evaluation
+
+`python -m scripts.run_eval` checks answer quality against your local Ollama, using the models in `.env`. It indexes `tests/fixtures/eval_handbook.pdf` (a made-up 12-page employee handbook) into a temporary folder, asks the 15 answerable and 10 "not in the document" questions in `tests/eval_questions.json`, and prints each answer with PASS or FAIL. Your own documents are not touched.
+
+- An answer passes if it has the expected fact and cites the right page, like `[eval_handbook.pdf, p. 3]`.
+- A "not in the document" question passes if the answer is the refusal "I couldn't find this in the selected documents."
+- The target is 90% on both (PRD section 13). The script exits with 0 if it's met, 1 if not, and 2 if Ollama can't be reached.
+
+The report also shows how long indexing took and how long each answer took to start. Read the failures yourself too: the check looks for numbers and page tags, so a right answer worded differently can fail.
+
+## Release check (Phase 13)
+
+| Check | How | Status |
+|---|---|---|
+| 9/10 answered with the right page | `python -m scripts.run_eval` | Passes: 15/15 (2026-12-13, `qwen2.5:7b` and `bge-m3`) |
+| 9/10 refusals for questions not in the document | `python -m scripts.run_eval` | Passes: 10/10 (same run) |
+| No crashes on 10 sample files across the four types | `tests/test_release.py` | Passes |
+| No document text or prompts in the logs | `tests/test_release.py` | Passes |
+| Indexing and first-token timing (PRD section 6) | Eval report, plus a 100-page PDF by hand | Measured, far over the targets. New targets to be decided, see PRD section 6 |
+| Works with the network off | Turn off Wi-Fi, upload and ask | To run. With all non-local connections blocked in the app's Python process, upload and answers worked and nothing tried to connect out |
+| New user gets a first answer within 2 minutes | Fresh clone, follow Setup | To run |
+| DESIGN section 7 and PRD section 11 states | Tests plus a manual pass | Built. Manual pass to run |
+
+If `app.db` is damaged, the app shows a **Reset library** button. It moves the old database, index and files to `data/backup-<time>/` and starts an empty library, so you can upload the files again from there.
 
 ## Development
 
