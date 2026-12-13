@@ -1,5 +1,6 @@
 """Tests for core/docs.py. Uses fake embeddings, no Ollama needed."""
 
+from datetime import datetime, tzinfo
 from pathlib import Path
 
 import pytest
@@ -101,7 +102,16 @@ def test_reset_leaves_a_working_library_alone() -> None:
     assert not list(get_settings().data_dir.glob("backup-*"))
 
 
+class FrozenClock(datetime):
+    """Windows can give two quick calls the same time."""
+
+    @classmethod
+    def now(cls, tz: tzinfo | None = None) -> "FrozenClock":
+        return cls(2026, 1, 1, tzinfo=tz)
+
+
 def test_a_failed_reset_can_be_tried_again(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(docs, "datetime", FrozenClock)
     upload("sample.txt")
     break_database()
     rename = Path.rename

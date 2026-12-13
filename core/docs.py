@@ -54,7 +54,8 @@ def reset_library() -> None:
             logger.warning("The registry is unreadable, starting an empty library")
         data_dir = get_settings().data_dir
         backup = data_dir / f"backup-{datetime.now(UTC):%Y%m%dT%H%M%S%f}"
-        backup.mkdir()
+        # A quick retry can get the same time. What the first try moved stays there.
+        backup.mkdir(exist_ok=True)
         for name in LIBRARY_ITEMS:
             if (data_dir / name).exists():
                 (data_dir / name).rename(backup / name)
