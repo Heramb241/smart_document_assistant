@@ -9,8 +9,8 @@ import streamlit as st
 from conftest import FakeEmbeddings
 from streamlit.testing.v1 import AppTest
 
-from core import ingest, qa, registry
-from core.config import get_settings
+from core import ingest, providers, qa, registry
+from core.config import Settings, get_settings
 from core.errors import NoTextError, ProviderUnavailableError
 from core.ingest import process_file
 from core.qa import AnswerStream, ChatTurn, Source
@@ -19,9 +19,19 @@ ROOT = Path(__file__).parent.parent
 
 
 @pytest.fixture(autouse=True)
-def fresh_process(fake: FakeEmbeddings) -> None:
-    """Each test starts like a new app process, with an empty data folder."""
+def fresh_process(fake: FakeEmbeddings, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Each test starts like a new app process, with an empty data folder.
+
+    The settings panel lists the pulled models. That is faked too, so the tests
+    give the same result whether or not Ollama runs on this machine.
+    """
     st.cache_resource.clear()
+    st.cache_data.clear()
+
+    def list_models(settings: Settings) -> list[str]:
+        return []
+
+    monkeypatch.setattr(providers, "list_models", list_models)
 
 
 def run_app() -> AppTest:
