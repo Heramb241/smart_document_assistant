@@ -101,12 +101,16 @@ smart-doc-assistant/
 │   ├── test_registry.py
 │   ├── test_docs.py
 │   ├── test_ui.py
-│   └── test_qa.py
+│   ├── test_qa.py
+│   ├── test_release.py        # Phase 13 checks that run without Ollama
+│   └── eval_questions.json    # eval set for fixtures/eval_handbook.pdf
 ├── .streamlit/config.toml
 ├── .env.example
 ├── .gitignore
 ├── pyproject.toml             # ruff, mypy and pytest settings
-├── scripts/check.py           # lint, format check, type check, tests
+├── scripts/
+│   ├── check.py               # lint, format check, type check, tests
+│   └── run_eval.py            # answer-quality eval against local Ollama
 ├── requirements.txt
 ├── README.md
 └── PRD.md, DESIGN.md, ARCHITECTURE.md, DATABASE.md, API.md, AGENTS.md

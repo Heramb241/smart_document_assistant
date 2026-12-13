@@ -1,0 +1,123 @@
+{
+  "document": "tests/fixtures/eval_handbook.pdf",
+  "answerable": [
+    {
+      "question": "In which year was the company founded?",
+      "page": 1,
+      "expect": [
+        "2009"
+      ]
+    },
+    {
+      "question": "What are the core working hours?",
+      "page": 2,
+      "expect": [
+        "10",
+        "15"
+      ]
+    },
+    {
+      "question": "When does the working day end on Fridays?",
+      "page": 2,
+      "expect": [
+        "14|2 pm|2pm|2:00"
+      ]
+    },
+    {
+      "question": "How many vacation days do full-time employees get?",
+      "page": 3,
+      "expect": [
+        "27"
+      ]
+    },
+    {
+      "question": "How many unused vacation days can I carry over to next year?",
+      "page": 3,
+      "expect": [
+        "5|five"
+      ]
+    },
+    {
+      "question": "After how many sick days do I need a doctor's note?",
+      "page": 4,
+      "expect": [
+        "3|three"
+      ]
+    },
+    {
+      "question": "How long do I have to submit an expense claim?",
+      "page": 5,
+      "expect": [
+        "45"
+      ]
+    },
+    {
+      "question": "What is the daily meal allowance on work trips?",
+      "page": 5,
+      "expect": [
+        "60"
+      ]
+    },
+    {
+      "question": "Which flights are booked in economy class?",
+      "page": 6,
+      "expect": [
+        "6|six"
+      ]
+    },
+    {
+      "question": "How often is my laptop replaced?",
+      "page": 7,
+      "expect": [
+        "4|four"
+      ]
+    },
+    {
+      "question": "How many days a week can I work from home?",
+      "page": 8,
+      "expect": [
+        "3|three"
+      ]
+    },
+    {
+      "question": "What is the yearly training budget?",
+      "page": 9,
+      "expect": [
+        "1,500|1500|1 500"
+      ]
+    },
+    {
+      "question": "How long must a password be?",
+      "page": 10,
+      "expect": [
+        "14|fourteen"
+      ]
+    },
+    {
+      "question": "How many weeks of parental leave do parents get?",
+      "page": 11,
+      "expect": [
+        "16|sixteen"
+      ]
+    },
+    {
+      "question": "What is the notice period when someone leaves?",
+      "page": 12,
+      "expect": [
+        "2 months|two months"
+      ]
+    }
+  ],
+  "not_in_document": [
+    "How much does the company pay into my pension?",
+    "Where can I park my car at the office?",
+    "What is the dress code?",
+    "Who is the CEO of Northwind Outdoor Gear?",
+    "Do employees get stock options?",
+    "Does the company pay for a gym membership?",
+    "Can I bring my dog to the office?",
+    "When is the holiday party this year?",
+    "What is the overtime pay rate?",
+    "What was the company's revenue last year?"
+  ]
+}
