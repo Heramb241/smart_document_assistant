@@ -243,6 +243,7 @@ def ask(question: str) -> None:
         source_list(answer.sources)
     state.add_turn(ChatTurn("user", question))
     state.add_turn(ChatTurn("assistant", str(text)), answer.sources)
+    st.rerun()  # Shows the "Clear chat" button, which sits above the first answer.
 
 
 def _stream_answer(tokens: Iterable[str]) -> str:

@@ -174,6 +174,7 @@ def test_question_streams_an_answer_with_sources(answers: FakeAnswers) -> None:
     assert expander.label == "Sources (1)"
     assert expander.markdown[0].value == r"**report\.pdf, p\. 3**"
     assert expander.caption[0].value == r"The warranty \*lasts\* two years\."
+    assert "Clear chat" in [button.label for button in app.button]
 
     app.chat_input[0].set_value("And after that?").run()
     assert answers.calls == [
