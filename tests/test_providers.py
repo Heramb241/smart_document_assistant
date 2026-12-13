@@ -5,6 +5,7 @@ import time
 import httpx
 import pytest
 from langchain_ollama import ChatOllama, OllamaEmbeddings
+from ollama import ResponseError
 
 from core import providers
 from core.config import Settings
@@ -130,3 +131,24 @@ def test_list_models_drops_the_default_tag(
 def test_embed_model_id_ignores_the_default_tag(settings: Settings) -> None:
     tagged = settings.model_copy(update={"ollama_embed_model": "embed:latest"})
     assert providers.embed_model_id(tagged) == providers.embed_model_id(settings)
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        "error loading model: unable to allocate CPU buffer",
+        "model requires more system memory (5.5 GiB) than is available (2.1 GiB)",
+    ],
+)
+def test_low_memory_is_mapped(settings: Settings, raw: str) -> None:
+    with (
+        pytest.raises(ProviderUnavailableError, match="enough free memory") as error,
+        providers.provider_errors(settings),
+    ):
+        raise ResponseError(raw, 500)
+    assert raw not in str(error.value)
+
+
+def test_other_ollama_errors_are_not_called_low_memory(settings: Settings) -> None:
+    with pytest.raises(ResponseError), providers.provider_errors(settings):
+        raise ResponseError("bad request", 400)
