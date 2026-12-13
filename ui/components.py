@@ -13,6 +13,7 @@ from core.errors import (
     FileTooLargeError,
     NoTextError,
     ProviderUnavailableError,
+    RegistryUnreadableError,
     UnsupportedFileError,
 )
 from core.qa import ChatTurn, Source
@@ -26,6 +27,11 @@ MOBILE_HINT = "Tap › to upload."
 MISMATCH = (
     "Your documents were indexed with a different embedding model. "
     "Re-index to keep searching."
+)
+UPLOAD_LABEL = "Drop a PDF, DOCX, TXT or MD file"
+LIBRARY_UNREADABLE = (
+    "Your document library can't be read. Reset it to start with an empty library. "
+    "Your old files are kept in a backup folder inside the data folder."
 )
 SOMETHING_WRONG = "Something went wrong. Try again."
 NO_SELECTION = "Select at least one document to search."
@@ -75,6 +81,8 @@ def error_message(error: Exception, file_name: str = "This file") -> str:
         return str(error)
     if isinstance(error, EmbeddingMismatchError):
         return MISMATCH
+    if isinstance(error, RegistryUnreadableError):
+        return LIBRARY_UNREADABLE
     logger.exception("Unexpected error", exc_info=error)
     return SOMETHING_WRONG
 
@@ -84,13 +92,23 @@ def show_error(error: Exception, file_name: str = "This file") -> None:
     st.error(error_message(error, file_name))
 
 
+def reset_prompt(error: RegistryUnreadableError) -> None:
+    """Explain that the library can't be read, and offer to start an empty one."""
+    show_error(error)
+    if not st.button("Reset library", type="primary"):
+        return
+    try:
+        docs.reset_library()
+    except Exception as failure:
+        show_error(failure)
+        return
+    st.rerun()
+
+
 def upload_panel() -> None:
     """File drop zone. Each new file is processed once, with its own status box."""
     files = st.file_uploader(
-        "Upload documents",
-        accept_multiple_files=True,
-        help="PDF, DOCX, TXT or MD, up to 50 MB each.",
-        label_visibility="collapsed",
+        UPLOAD_LABEL, accept_multiple_files=True, help="Up to 50 MB each."
     )
     for file in files or []:
         if not state.is_processed(file.file_id):

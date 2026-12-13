@@ -9,6 +9,7 @@ from datetime import UTC, datetime
 from typing import Literal
 
 from core.config import get_settings
+from core.errors import RegistryUnreadableError
 
 
 @dataclass
@@ -30,8 +31,14 @@ class DocumentRecord:
 
 
 def init_db() -> None:
-    """Create the database, or migrate it to the latest schema."""
+    """Create the database, or migrate it to the latest schema.
+
+    Raises RegistryUnreadableError if the database is damaged.
+    """
     with _connect() as conn:
+        # Finds damage that would otherwise only show up later, on some other query.
+        if conn.execute("PRAGMA quick_check").fetchone()[0] != "ok":
+            raise RegistryUnreadableError("The document database is damaged")
         # Takes the write lock first, so two sessions can't migrate at once.
         conn.execute("BEGIN IMMEDIATE")
         if conn.execute("PRAGMA user_version").fetchone()[0] < 1:
@@ -182,6 +189,11 @@ def _connect() -> Iterator[sqlite3.Connection]:
         conn.execute("PRAGMA journal_mode = WAL")
         with conn:
             yield conn
+    except sqlite3.DatabaseError as error:
+        code = getattr(error, "sqlite_errorcode", 0) & 0xFF  # Drop the extended part.
+        if code not in (sqlite3.SQLITE_CORRUPT, sqlite3.SQLITE_NOTADB):
+            raise
+        raise RegistryUnreadableError("The document database is damaged") from error
     finally:
         conn.close()
 

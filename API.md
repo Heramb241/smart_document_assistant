@@ -64,7 +64,8 @@ cleanup_stuck() -> int
 
 ### `core/registry.py`
 ```text
-init_db() -> None
+init_db() -> None      # also checks the file for damage
+    # every function here raises RegistryUnreadableError if the database is damaged
 list_documents() -> list[DocumentRecord]           # ordered by created_at desc
 get_document(doc_id: str) -> DocumentRecord | None
 find_by_hash(file_hash: str) -> DocumentRecord | None
@@ -101,6 +102,9 @@ index_embed_model() -> str | None                            # from meta.json
 delete(doc_id: str) -> None   # removes vectors, rows, original file, in that order
     # raises ValueError for an unknown id. Waits for a running upload or re-index,
     # so a re-index can't bring the document back. A missing file is not an error.
+
+reset_library() -> None       # moves the old library to DATA_DIR/backup-<time>
+    # does nothing if the registry can be read
 ```
 
 ### `core/qa.py`
@@ -142,7 +146,8 @@ ChatTurn: { role: "user" | "assistant", content: str }
 | `UnsupportedFileError` | Bad extension | "isn't supported…" |
 | `FileTooLargeError` | Over MAX_FILE_MB | "is larger than 50 MB" |
 | `NoTextError` | Empty extraction | "No readable text found…" |
-| `ProviderUnavailableError` | Connection refused / timeout, model not pulled, model name not set | The exception's own message: "Can't reach Ollama…", "Ollama took too long…", "Ollama doesn't have the model…", "Set … in your .env file." |
+| `ProviderUnavailableError` | Connection refused / timeout, not enough memory, model not pulled, model name not set | The exception's own message: "Can't reach Ollama…", "Ollama took too long…", "Ollama doesn't have enough free memory…", "Ollama doesn't have the model…", "Set … in your .env file." |
+| `RegistryUnreadableError` | `app.db` is damaged | "Your document library can't be read…" |
 | `EmbeddingMismatchError` | Settings model ≠ index model, or the index is missing | "Re-index to keep searching." |
 
 ## 5. External APIs

@@ -171,7 +171,7 @@ DATA_DIR=./data
 
 ## 11. Error handling
 
-- Custom exceptions in `core/errors.py`: `UnsupportedFileError`, `FileTooLargeError`, `NoTextError`, `ProviderUnavailableError`, `EmbeddingMismatchError`.
+- Custom exceptions in `core/errors.py`: `UnsupportedFileError`, `FileTooLargeError`, `NoTextError`, `ProviderUnavailableError`, `EmbeddingMismatchError`, `RegistryUnreadableError`.
 - `core/` raises these; `ui/` catches them and shows the copy from DESIGN.md §7.
 - Unknown exceptions: log full traceback to console, show a generic "Something went wrong" message. Never show secrets or raw provider responses.
 - Provider calls: timeout 300 s (local models on a CPU are slow to start answering), retry up to 2 times on 5xx with backoff.

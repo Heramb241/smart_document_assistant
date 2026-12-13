@@ -11,6 +11,7 @@ from core.errors import (
     FileTooLargeError,
     NoTextError,
     ProviderUnavailableError,
+    RegistryUnreadableError,
     UnsupportedFileError,
 )
 from ui.components import error_message
@@ -36,6 +37,12 @@ from ui.components import error_message
             EmbeddingMismatchError("raw"),
             "Your documents were indexed with a different embedding model. "
             "Re-index to keep searching.",
+        ),
+        (
+            RegistryUnreadableError("raw"),
+            "Your document library can't be read. Reset it to start with an empty "
+            "library. Your old files are kept in a backup folder inside the data "
+            "folder.",
         ),
     ],
 )
