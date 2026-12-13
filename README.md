@@ -57,7 +57,7 @@ The report also shows how long indexing took and how long each answer took to st
 | Indexing and first-token timing (PRD section 6) | Eval report, plus a 100-page PDF by hand | Measured, far over the targets. New targets to be decided, see PRD section 6 |
 | Works with the network off | Turn off Wi-Fi, upload and ask | To run. With all non-local connections blocked in the app's Python process, upload and answers worked and nothing tried to connect out |
 | New user gets a first answer within 2 minutes | Fresh clone, follow Setup | To run |
-| DESIGN section 7 and PRD section 11 states | Tests plus a manual pass | Built. Manual pass to run |
+| DESIGN section 7 and PRD section 11 states | Tests plus a manual pass | Passes: checked by hand in a browser on 2026-12-14 with a stand-in for Ollama. "Took too long" and "model name not set" by tests only |
 
 If `app.db` is damaged, the app shows a **Reset library** button. It moves the old database, index and files to `data/backup-<time>/` and starts an empty library, so you can upload the files again from there.
 

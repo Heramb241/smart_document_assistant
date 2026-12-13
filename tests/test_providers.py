@@ -152,3 +152,14 @@ def test_low_memory_is_mapped(settings: Settings, raw: str) -> None:
 def test_other_ollama_errors_are_not_called_low_memory(settings: Settings) -> None:
     with pytest.raises(ResponseError), providers.provider_errors(settings):
         raise ResponseError("bad request", 400)
+
+
+def test_using_a_model_that_is_not_pulled_is_mapped(
+    monkeypatch: pytest.MonkeyPatch, settings: Settings
+) -> None:
+    fake_get(monkeypatch, tags("embed:latest"))
+    with (
+        pytest.raises(ProviderUnavailableError, match="ollama pull chat:7b"),
+        providers.provider_errors(settings),
+    ):
+        raise ResponseError("model 'chat:7b' not found", 404)

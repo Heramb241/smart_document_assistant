@@ -99,7 +99,7 @@ def list_models(settings: Settings) -> list[str]:
 
 @contextmanager
 def provider_errors(settings: Settings) -> Iterator[None]:
-    """Turn connection errors, timeouts and low memory into ProviderUnavailableError.
+    """Turn the Ollama errors a user can fix into ProviderUnavailableError.
 
     Wrap every call to the chat model or embeddings in this.
     """
@@ -110,6 +110,8 @@ def provider_errors(settings: Settings) -> Iterator[None]:
             "Ollama took too long to answer. Try again or use a smaller model."
         ) from error
     except ResponseError as error:
+        if error.status_code == 404:
+            check_provider(settings)  # Raises the error that names the missing model.
         if not OUT_OF_MEMORY.search(error.error):
             raise
         raise ProviderUnavailableError(
