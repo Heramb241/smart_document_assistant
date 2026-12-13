@@ -4,7 +4,7 @@ Chat with any document and get instant, context-aware answers. Upload a document
 
 Built with LangChain, Ollama, FAISS and Streamlit.
 
-**Status:** upload, chat with sources and settings work. Evaluation is still to do.
+**Status:** upload, chat with sources and settings work. The answer-quality targets are met. Speed targets and two release checks are still open.
 
 ## Setup
 
@@ -50,20 +50,16 @@ The report also shows how long indexing took and how long each answer took to st
 
 | Check | How | Status |
 |---|---|---|
-| 9/10 answered with the right page | `python -m scripts.run_eval` | To run on a machine with Ollama |
-| 9/10 refusals for questions not in the document | `python -m scripts.run_eval` | To run on a machine with Ollama |
+| 9/10 answered with the right page | `python -m scripts.run_eval` | Passes: 15/15 (2026-12-13, `qwen2.5:7b` and `bge-m3`) |
+| 9/10 refusals for questions not in the document | `python -m scripts.run_eval` | Passes: 10/10 (same run) |
 | No crashes on 10 sample files across the four types | `tests/test_release.py` | Passes |
 | No document text or prompts in the logs | `tests/test_release.py` | Passes |
-| Indexing and first-token timing (PRD section 6) | Eval report, plus a 100-page PDF by hand | To run. Then update PRD section 6 |
-| Works with the network off | Turn off Wi-Fi, upload and ask | To run |
+| Indexing and first-token timing (PRD section 6) | Eval report, plus a 100-page PDF by hand | Measured, far over the targets. New targets to be decided, see PRD section 6 |
+| Works with the network off | Turn off Wi-Fi, upload and ask | To run. With all non-local connections blocked in the app's Python process, upload and answers worked and nothing tried to connect out |
 | New user gets a first answer within 2 minutes | Fresh clone, follow Setup | To run |
-| DESIGN section 7 and PRD section 11 states | Tests plus a manual pass | Two gaps, see below |
+| DESIGN section 7 and PRD section 11 states | Tests plus a manual pass | Built. Manual pass to run |
 
-Gaps found in the review of DESIGN section 7 and PRD section 11:
-
-- PRD section 11 asks for "Registry unreadable → offer reset". This isn't built. A broken database shows "Something went wrong. Try again."
-- The upload empty state in PRD section 11 says "Drop a PDF, DOCX, TXT or MD file". The app shows Streamlit's own drop zone text, and the types appear as help text below it.
-- When Ollama runs out of memory while loading a model, the app shows only "Something went wrong. Try again."
+If `app.db` is damaged, the app shows a **Reset library** button. It moves the old database, index and files to `data/backup-<time>/` and starts an empty library, so you can upload the files again from there.
 
 ## Development
 

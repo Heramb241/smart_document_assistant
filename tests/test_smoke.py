@@ -10,6 +10,7 @@ from conftest import FakeEmbeddings
 from streamlit.testing.v1 import AppTest
 
 from core import ingest, qa, registry
+from core.config import get_settings
 from core.errors import NoTextError, ProviderUnavailableError
 from core.ingest import process_file
 from core.qa import AnswerStream, ChatTurn, Source
@@ -41,6 +42,8 @@ def test_first_launch_shows_the_empty_state() -> None:
         "Documents",
     ]
     assert app.sidebar.caption[0].value == "No documents yet"
+    [uploader] = app.sidebar.get("file_uploader")
+    assert uploader.proto.label == "Drop a PDF, DOCX, TXT or MD file"
     assert app.sidebar.expander[0].label == "Settings"
 
 
@@ -197,3 +200,20 @@ def test_provider_error_uses_the_design_copy(answers: FakeAnswers) -> None:
     )
     app.run()
     assert not app.chat_message  # A failed question isn't kept in the history.
+
+
+@pytest.mark.parametrize("already_running", [False, True])
+def test_a_broken_library_offers_a_reset(already_running: bool) -> None:
+    upload("note.txt", b"hello")
+    if already_running:
+        run_app()
+    (get_settings().data_dir / "app.db").write_bytes(b"not a database" * 100)
+    app = run_app()
+    assert app.error[0].value.startswith("Your document library can't be read.")
+    assert not app.chat_input
+    [reset] = app.button
+    assert reset.label == "Reset library"
+
+    reset.click().run()
+    assert not app.exception and not app.error
+    assert app.sidebar.caption[0].value == "No documents yet"

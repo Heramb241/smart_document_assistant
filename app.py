@@ -5,6 +5,7 @@ import logging
 import streamlit as st
 
 from core import ingest, registry
+from core.errors import RegistryUnreadableError
 from ui import state
 from ui.components import (
     CHAT_PLACEHOLDER,
@@ -14,6 +15,7 @@ from ui.components import (
     doc_list,
     no_documents,
     reindex_prompt,
+    reset_prompt,
     settings_panel,
     upload_panel,
 )
@@ -35,8 +37,14 @@ def start_once() -> None:
 
 
 st.set_page_config(layout="wide", page_title="Smart Document Assistant")
-start_once()
 state.init_state()
+st.title("Smart Document Assistant")
+try:
+    start_once()
+    registry.list_documents()  # start_once is cached, so check again on every run.
+except RegistryUnreadableError as error:
+    reset_prompt(error)
+    st.stop()
 
 with st.sidebar:
     st.subheader("Upload documents")
@@ -49,7 +57,6 @@ with st.sidebar:
     st.divider()
     settings_panel()
 
-st.title("Smart Document Assistant")
 if not any(doc.status == "ready" for doc in documents):
     no_documents()
 else:

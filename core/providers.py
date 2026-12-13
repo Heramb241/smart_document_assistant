@@ -1,5 +1,6 @@
 """Factory for Ollama chat models and embeddings."""
 
+import re
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -8,6 +9,7 @@ import httpx
 from langchain_core.embeddings import Embeddings
 from langchain_core.language_models import BaseChatModel
 from langchain_ollama import ChatOllama, OllamaEmbeddings
+from ollama import ResponseError
 
 from core.config import Settings
 from core.errors import ProviderUnavailableError
@@ -16,6 +18,10 @@ from core.errors import ProviderUnavailableError
 REQUEST_TIMEOUT_S = 300
 CHECK_TIMEOUT_S = 5
 RETRY_DELAYS_S = (1, 2)
+# Ollama has no error code for this, only the text of its model runner.
+OUT_OF_MEMORY = re.compile(
+    r"(unable|failed) to allocate|more system memory|out of memory", re.IGNORECASE
+)
 
 
 class RetryTransport(httpx.HTTPTransport):
@@ -93,7 +99,7 @@ def list_models(settings: Settings) -> list[str]:
 
 @contextmanager
 def provider_errors(settings: Settings) -> Iterator[None]:
-    """Turn connection errors and timeouts into ProviderUnavailableError.
+    """Turn connection errors, timeouts and low memory into ProviderUnavailableError.
 
     Wrap every call to the chat model or embeddings in this.
     """
@@ -102,6 +108,13 @@ def provider_errors(settings: Settings) -> Iterator[None]:
     except httpx.ReadTimeout as error:
         raise ProviderUnavailableError(
             "Ollama took too long to answer. Try again or use a smaller model."
+        ) from error
+    except ResponseError as error:
+        if not OUT_OF_MEMORY.search(error.error):
+            raise
+        raise ProviderUnavailableError(
+            "Ollama doesn't have enough free memory to run the model. "
+            "Close other apps or use a smaller model."
         ) from error
     # The ollama client raises ConnectionError when refused, httpx errors otherwise.
     except (ConnectionError, httpx.HTTPError) as error:
