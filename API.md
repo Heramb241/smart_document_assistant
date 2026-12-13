@@ -22,8 +22,11 @@ Reads `.env` / `st.secrets` once, cached. Fields match ARCHITECTURE.md §10.
 ```text
 get_llm(settings, streaming: bool = True) -> BaseChatModel
 get_embeddings(settings) -> Embeddings
-embed_model_id(settings) -> str        # e.g. "ollama:<model>"
+embed_model_id(settings) -> str        # e.g. "ollama:<model>", ":latest" dropped
 check_provider(settings) -> None       # raises ProviderUnavailableError
+list_models(settings) -> list[str]     # pulled models, sorted, ":latest" dropped
+                                       # raises ProviderUnavailableError
+short_model_name(model: str) -> str    # "bge-m3:latest" -> "bge-m3"
 provider_errors(settings)              # context manager, wrap every model call in it
 ```
 
@@ -45,6 +48,10 @@ process_file(file_name: str, data: bytes, on_progress=None,
 
 reindex_all(on_progress=None, settings: Settings | None = None) -> int
     # number of docs re-indexed
+
+needs_reindex(settings: Settings | None = None) -> bool
+    # True if there are ready documents and the index is missing or was built
+    # with another embedding model. The UI shows the "Re-index all" warning then.
 
 upload_path(record: DocumentRecord) -> Path
     # where the original file is stored: data/uploads/{id}{ext}

@@ -4,7 +4,7 @@ Chat with any document and get instant, context-aware answers. Upload a document
 
 Built with LangChain, Ollama, FAISS and Streamlit.
 
-**Status:** project foundation only. Upload and chat are not built yet.
+**Status:** upload, chat with sources and settings work. Evaluation is still to do.
 
 ## Setup
 
@@ -21,6 +21,16 @@ streamlit run app.py
 On macOS or Linux, use `source .venv/bin/activate` and `cp .env.example .env`.
 
 Then pull a chat model and an embedding model with `ollama pull <model>`, and set `OLLAMA_CHAT_MODEL` and `OLLAMA_EMBED_MODEL` in `.env`.
+
+## Changing models
+
+Pull any model first, for example `ollama pull qwen2.5:7b` or `ollama pull bge-m3`. `ollama list` shows what you have.
+
+Open **Settings** at the bottom of the sidebar to pick the chat model, the embedding model, how many passages each answer uses (top-k) and the temperature. The lists show the models Ollama has pulled, and you can type another name. Changes apply right away to your browser tab, with no restart. To change the defaults for every session, edit `.env`.
+
+If you pick a model that isn't pulled, the panel tells you the `ollama pull` command to run.
+
+Documents are searched with the embedding model they were indexed with. When you switch the embedding model, the app shows a warning and a **Re-index all** button. Re-indexing reads the stored files again and rebuilds the search index with the new model. Until it finishes, the old index stays in place.
 
 If you change `MAX_FILE_MB`, change `maxUploadSize` in `.streamlit/config.toml` too.
 

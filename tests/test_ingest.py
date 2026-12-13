@@ -206,3 +206,14 @@ def test_failed_reindex_keeps_the_old_index(fake: FakeEmbeddings) -> None:
 
 def test_reindex_without_documents() -> None:
     assert ingest.reindex_all() == 0
+
+
+def test_needs_reindex_when_the_embedding_model_changes(fake: FakeEmbeddings) -> None:
+    assert not ingest.needs_reindex()
+    upload("sample.txt")
+    assert not ingest.needs_reindex()
+    other = get_settings().model_copy(update={"ollama_embed_model": "second"})
+    assert ingest.needs_reindex(other)
+    ingest.reindex_all(settings=other)
+    assert ingest.needs_reindex()
+    assert not ingest.needs_reindex(other)

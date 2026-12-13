@@ -115,3 +115,115 @@ def test_uploads_report_each_file_on_its_own(fake: FakeEmbeddings) -> None:
         "Embedding",
         "Done",
     ]
+
+
+def settings_script() -> None:
+    import streamlit as st
+
+    from core import registry
+    from ui import state
+    from ui.components import reindex_prompt, settings_panel
+
+    registry.init_db()
+    state.init_state()
+    settings_panel()
+    reindex_prompt()
+    override = state.settings_override()
+    st.write(override.ollama_embed_model if override else "default")
+
+
+@pytest.fixture
+def ollama(monkeypatch: pytest.MonkeyPatch, fake: FakeEmbeddings) -> list[str]:
+    """Pretend Ollama runs and has the models in the returned list."""
+    import streamlit as st
+
+    from core import providers
+
+    st.cache_data.clear()
+    pulled = ["chat", "first", "second"]
+    monkeypatch.setenv("OLLAMA_CHAT_MODEL", "chat")
+
+    def list_models(settings: object) -> list[str]:
+        return pulled
+
+    monkeypatch.setattr(providers, "list_models", list_models)
+    return pulled
+
+
+def test_settings_panel_keeps_the_defaults_until_changed(ollama: list[str]) -> None:
+    app = AppTest.from_function(settings_script, default_timeout=30).run()
+    assert not app.exception and not app.error and not app.warning
+    assert [box.value for box in app.selectbox] == ["chat", "first"]
+    assert app.markdown[-1].value == "default"
+
+
+def test_changing_the_embedding_model_offers_a_reindex(ollama: list[str]) -> None:
+    from core import registry
+    from core.ingest import process_file
+
+    registry.init_db()
+    process_file("note.txt", b"hello there")
+    app = AppTest.from_function(settings_script, default_timeout=30).run()
+    app.selectbox[1].select("second").run()
+    assert app.markdown[-1].value == "second"
+    assert not app.error
+    assert app.warning[0].value.startswith("Your documents were indexed")
+    app.button[0].click().run()
+    assert not app.exception and not app.error and not app.warning
+    assert app.markdown[-1].value == "second"
+
+
+def test_a_model_that_is_not_pulled_shows_the_error(ollama: list[str]) -> None:
+    app = AppTest.from_function(settings_script, default_timeout=30).run()
+    ollama.remove("second")
+    app.selectbox[0].select("second").run()
+    assert [error.value for error in app.error] == [
+        "Ollama doesn't have the model second. Pull it with `ollama pull second`."
+    ]
+
+
+WJ = "\u2060"
+
+
+@pytest.mark.parametrize(
+    ("answer", "shown"),
+    [
+        ("![x](http://e.com/a.png?d=1)", f"!\\[x\\](http:{WJ}//e.com/a.png?d=1)"),
+        ("[click](https://e.com)", f"\\[click\\](https:{WJ}//e.com)"),
+        ("<https://e.com>", f"\\<https:{WJ}//e.com\\>"),
+        ("see http://e.com/?d=SECRET", f"see http:{WJ}//e.com/?d=SECRET"),
+        ("see www.e.com or WWW.e.com", f"see www{WJ}.e.com or WWW{WJ}.e.com"),
+        ("mail a@e.com", f"mail a{WJ}@{WJ}e.com"),
+        ("http&#58;//e.com", "http\\&#58;//e.com"),
+        ("\\[x](y)", "\\\\\\[x\\](y)"),
+        ("**Total:** 3\n\n- one\n- two", "**Total:** 3\n\n- one\n- two"),
+    ],
+)
+def test_answers_cannot_render_links_or_images(answer: str, shown: str) -> None:
+    from ui.components import safe_answer
+
+    assert safe_answer(answer) == shown
+
+
+def test_source_snippets_cannot_render_links() -> None:
+    from ui.components import _escape
+
+    assert _escape("www.e.com a@e.com https://e.com &amp;") == (
+        f"www{WJ}\\.e\\.com a{WJ}@{WJ}e\\.com https:{WJ}//e\\.com \\&amp;"
+    )
+
+
+def history_script() -> None:
+    from core.qa import ChatTurn
+    from ui.components import chat_message
+
+    chat_message(ChatTurn("user", "Where is https://e.com?"), [])
+    chat_message(ChatTurn("assistant", "![x](https://e.com/a.png)"), [])
+
+
+def test_only_answers_are_escaped_in_the_history() -> None:
+    app = AppTest.from_function(history_script, default_timeout=30).run()
+    assert [item.value for item in app.markdown] == [
+        "Where is https://e.com?",
+        f"!\\[x\\](https:{WJ}//e.com/a.png)",
+    ]
