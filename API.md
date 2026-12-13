@@ -121,6 +121,9 @@ AnswerStream:
     sources: list[Source]         # available before streaming starts
 
 Source: { doc_id, file_name, page, snippet (≤300 chars) }
+
+is_not_found(answer: str) -> bool
+    # True if the answer is the not-found reply. The UI shows no sources then.
 ```
 Raises: `ValueError` (empty question / no doc_ids), `EmbeddingMismatchError`, provider errors.
 
