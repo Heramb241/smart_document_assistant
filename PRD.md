@@ -68,8 +68,8 @@
 
 | Area | Requirement |
 |---|---|
-| Speed | First token of an answer in under 3 s for a 100-page doc (excluding first-time indexing). **[To confirm: set for OpenAI, depends on local hardware with Ollama]** |
-| Indexing | 100-page text PDF indexed in under 60 s. **[To confirm: set for OpenAI, depends on local hardware with Ollama]** |
+| Speed | First token of an answer in under 3 s for a 100-page doc (excluding first-time indexing). **[To confirm: set for OpenAI. Measured on 2026-12-13 with `qwen2.5:7b` on a 16 GB laptop CPU, low on free memory: 47 to 73 s for a 100-page PDF, 10 to 20 s for a 12-page PDF once the model is loaded]** |
+| Indexing | 100-page text PDF indexed in under 60 s. **[To confirm: set for OpenAI. Measured on the same laptop with `bge-m3`: 367 s for 100 pages, 434 chunks]** |
 | Privacy | No document content leaves the machine |
 | Reliability | A failed upload never corrupts the existing index |
 | Security | Secrets only in `.env` / Streamlit secrets, never in code, logs or UI |
