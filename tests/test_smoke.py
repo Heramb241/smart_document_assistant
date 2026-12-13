@@ -139,6 +139,7 @@ class FakeAnswers:
     def __init__(self) -> None:
         self.calls: list[tuple[str, int, list[str]]] = []
         self.fail: Exception | None = None
+        self.reply = ["Two ", "years."]
 
     def __call__(
         self,
@@ -151,7 +152,7 @@ class FakeAnswers:
         if self.fail:
             raise self.fail
         source = Source(doc_ids[0], "report.pdf", 3, "The warranty *lasts* two years.")
-        return AnswerStream(iter(["Two ", "years."]), [source])
+        return AnswerStream(iter(self.reply), [source])
 
 
 @pytest.fixture
@@ -228,3 +229,16 @@ def test_a_broken_library_offers_a_reset(already_running: bool) -> None:
     reset.click().run()
     assert not app.exception and not app.error
     assert app.sidebar.caption[0].value == "No documents yet"
+
+
+def test_not_found_answer_lists_no_sources(answers: FakeAnswers) -> None:
+    upload("note.txt", b"hello")
+    answers.reply = ["I couldn't find ", "this in the selected documents."]
+    app = run_app()
+    app.chat_input[0].set_value("What is the dress code?").run()
+    assert app.chat_message[1].markdown[0].value == (
+        "I couldn't find this in the selected documents."
+    )
+    assert not app.chat_message[1].expander
+    app.run()
+    assert not app.chat_message[1].expander

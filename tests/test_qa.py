@@ -210,3 +210,18 @@ def test_long_snippets_are_shortened(chat: FakeChat) -> None:
     [source] = answer_question("word", [], [record.id], one_passage()).sources
     assert 250 < len(source.snippet) <= 300
     assert source.snippet.endswith("…")
+
+
+@pytest.mark.parametrize(
+    ("answer", "not_found"),
+    [
+        (NOT_FOUND, True),
+        (f'  "{NOT_FOUND}"  ', True),
+        (NOT_FOUND.replace("'", "’").upper(), True),
+        (NOT_FOUND + CUT_OFF_NOTE, True),
+        ("The warranty lasts two years [sample.pdf, p. 3].", False),
+        (f"The warranty lasts two years. {NOT_FOUND}", False),
+    ],
+)
+def test_not_found_answers_are_recognised(answer: str, not_found: bool) -> None:
+    assert qa.is_not_found(answer) is not_found

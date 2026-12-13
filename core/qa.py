@@ -84,6 +84,18 @@ def answer_question(
     return AnswerStream(_stream(llm, messages, settings), sources)
 
 
+def is_not_found(answer: str) -> bool:
+    """Return True if the answer is the not-found reply.
+
+    Ignores case, surrounding quotes and the apostrophe style the model used.
+    """
+
+    def normal(text: str) -> str:
+        return text.replace("\u2019", "'").strip().strip("\"'").lower()
+
+    return normal(answer).startswith(normal(NOT_FOUND))
+
+
 def _standalone_question(
     question: str, history: list[ChatTurn], llm: BaseChatModel, settings: Settings
 ) -> str:

@@ -240,9 +240,11 @@ def ask(question: str) -> None:
         except Exception as error:
             show_error(error)
             return
-        source_list(answer.sources)
+        # Sources under "I couldn't find this" would suggest the answer is there.
+        sources = [] if qa.is_not_found(text) else answer.sources
+        source_list(sources)
     state.add_turn(ChatTurn("user", question))
-    state.add_turn(ChatTurn("assistant", str(text)), answer.sources)
+    state.add_turn(ChatTurn("assistant", str(text)), sources)
     st.rerun()  # Shows the "Clear chat" button, which sits above the first answer.
 
 
