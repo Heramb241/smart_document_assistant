@@ -76,13 +76,14 @@ Checked import paths for the pinned versions:
 
 | Import from | Names |
 |---|---|
-| `langchain_community.vectorstores` | `FAISS` |
-| `langchain_community.document_loaders` | `PyPDFLoader`, `Docx2txtLoader`, `TextLoader` |
+| `faiss` | `IndexFlatL2`, `IDSelectorBatch`, `read_index`, `write_index` |
+| `pypdf` | `PdfReader` |
+| `docx2txt` | `process` |
 | `langchain_text_splitters` | `RecursiveCharacterTextSplitter` |
 | `langchain_ollama` | `ChatOllama`, `OllamaEmbeddings` |
 | `langchain_core.embeddings` | `DeterministicFakeEmbedding` (tests) |
 | `langchain_core.language_models.fake_chat_models` | `GenericFakeChatModel` (tests) |
 
-FAISS metadata filters accept a list: `filter={"doc_id": ["id1", "id2"]}`.
+`langchain-community` is not used. LangChain stopped maintaining it, so FAISS and the PDF and Word readers are called directly.
 
 Project docs: PRD.md, DESIGN.md, ARCHITECTURE.md, DATABASE.md, API.md and AGENTS.md.
