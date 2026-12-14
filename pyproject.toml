@@ -12,3 +12,8 @@ files = ["app.py", "core", "ui", "scripts", "tests"]
 [tool.pytest.ini_options]
 pythonpath = ["."]
 testpaths = ["tests"]
+
+# docx2txt ships no type hints.
+[[tool.mypy.overrides]]
+module = ["docx2txt"]
+ignore_missing_imports = true
