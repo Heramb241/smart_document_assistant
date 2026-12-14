@@ -36,7 +36,7 @@ Read this before every task. Also read PRD.md, DESIGN.md, ARCHITECTURE.md, DATAB
 
 - Only add packages listed in ARCHITECTURE.md §1. Anything else needs approval.
 - Pin exact versions in `requirements.txt`.
-- Use current LangChain import paths (`langchain_ollama`, `langchain_community`, `langchain_text_splitters`). Check installed versions before writing imports. Don't copy imports from old tutorials.
+- Use current LangChain import paths (`langchain_core`, `langchain_ollama`, `langchain_text_splitters`). Check installed versions before writing imports. Don't copy imports from old tutorials.
 
 ## 5. Type safety
 

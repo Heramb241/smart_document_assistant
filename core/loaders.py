@@ -5,8 +5,9 @@ from pathlib import Path
 from xml.etree.ElementTree import ParseError
 from zipfile import BadZipFile
 
-from langchain_community.document_loaders import Docx2txtLoader, PyPDFLoader
+import docx2txt
 from langchain_core.documents import Document
+from pypdf import PdfReader
 from pypdf.errors import DependencyError, PyPdfError
 
 from core.errors import NoTextError, UnsupportedFileError
@@ -41,17 +42,16 @@ def load_file(path: Path) -> list[Document]:
 
 def _extract(path: Path, extension: str) -> list[Document]:
     if extension == ".pdf":
-        pages = PyPDFLoader(str(path)).load()
         return [
             Document(
                 # Broken PDF fonts can give characters that can't be sent to Ollama.
-                page_content=page.page_content.encode("utf-8", "ignore").decode(),
+                page_content=page.extract_text().encode("utf-8", "ignore").decode(),
                 metadata={"page": number},
             )
-            for number, page in enumerate(pages, start=1)
+            for number, page in enumerate(PdfReader(path).pages, start=1)
         ]
     if extension == ".docx":
-        text = Docx2txtLoader(str(path)).load()[0].page_content
+        text: str = docx2txt.process(str(path))
     else:
         # The splitter looks for \n\n, so Windows line endings would hide paragraphs.
         text = _decode(path.read_bytes()).replace("\r\n", "\n")

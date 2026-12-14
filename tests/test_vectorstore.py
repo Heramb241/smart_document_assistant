@@ -1,6 +1,10 @@
 """Tests for core/vectorstore.py. Uses fake embeddings, no Ollama needed."""
 
 import json
+import pickle
+import shutil
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -129,3 +133,42 @@ def test_replace_rebuilds_the_index_with_another_model() -> None:
     assert vectorstore.index_embed_model() == "ollama:second"
     retriever = vectorstore.get_retriever(["old", "new"], 4, other_model())
     assert [found.page_content for found in retriever.invoke("old-0")] == ["new"]
+
+
+LEGACY_INDEX = Path(__file__).parent / "fixtures" / "legacy_index"
+
+
+def test_index_from_the_old_langchain_wrapper_is_converted(tmp_path: Path) -> None:
+    # Written by langchain_community FAISS: a-0, a-1, a-2, b-0, then a-1 deleted.
+    shutil.copytree(LEGACY_INDEX, tmp_path / "index")
+    assert search("a-0", ["a", "b"]) == ["a-0", "b-0", "a-2"]
+    assert vectorstore.get_retriever(["a"], 4).invoke("a-2")[0].metadata == {
+        "doc_id": "a",
+        "source": "a.pdf",
+        "page": 3,
+        "chunk_index": 2,
+    }
+    assert sorted(path.name for path in (tmp_path / "index").iterdir()) == [
+        "chunks.json",
+        "index.faiss",
+        "meta.json",
+    ]
+    assert vectorstore.index_embed_model() == "ollama:first"
+    add("c")
+    assert set(search("c-0", ["a", "c"])) == {"a-0", "a-2", "c-0"}
+
+
+def test_old_index_with_unexpected_contents_is_not_loaded(tmp_path: Path) -> None:
+    shutil.copytree(LEGACY_INDEX, tmp_path / "index")
+    (tmp_path / "index" / "index.pkl").write_bytes(pickle.dumps(Path("x")))
+    with pytest.raises(pickle.UnpicklingError):
+        vectorstore.load_index()
+
+
+def test_core_does_not_need_langchain_community() -> None:
+    modules = [f"core.{path.stem}" for path in Path("core").glob("*.py")]
+    code = f"import sys, {', '.join(modules)}; print(sorted(sys.modules))"
+    loaded = subprocess.run(
+        [sys.executable, "-c", code], capture_output=True, text=True, check=True
+    ).stdout
+    assert "langchain_community" not in loaded

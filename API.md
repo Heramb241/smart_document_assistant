@@ -83,7 +83,7 @@ cleanup_stuck() -> int
 
 ### `core/vectorstore.py`
 ```text
-load_index(embeddings) -> FAISS | None
+load_index() -> VectorIndex | None      # converts an old index.pkl index on first load
 add_chunks(chunks: list[Document], ids: list[str],
            settings: Settings | None = None,
            on_progress: Callable[[float], None] | None = None,

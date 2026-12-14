@@ -8,13 +8,14 @@
 |---|---|---|
 | Language | Python 3.11+ | Everything in the stack is Python-first |
 | UI | Streamlit | Chat components built in, fastest path to a usable app |
-| RAG orchestration | LangChain (split packages: `langchain`, `langchain-community`, `langchain-ollama`, `langchain-text-splitters`) | Loaders, splitters, retrievers and provider wrappers in one place |
-| Vector store | FAISS (`faiss-cpu`) via LangChain wrapper | Fast, local, no server, saves to disk |
+| RAG orchestration | LangChain (split packages: `langchain`, `langchain-ollama`, `langchain-text-splitters`) | Splitters, retrievers and provider wrappers in one place. `langchain-community` is no longer used: LangChain stopped maintaining it, and it has no FAISS or loader replacement package |
+| Vector store | FAISS (`faiss-cpu`) through a small wrapper in `core/vectorstore.py` | Fast, local, no server, saves to disk |
+| Arrays | `numpy` | FAISS takes and returns numpy arrays. Already a dependency of `faiss-cpu` |
 | LLM + embeddings | Ollama (local) | Free, and documents stay on the machine |
 | HTTP client | `httpx` | Ollama health check. Already a dependency of `ollama` |
 | Metadata store | SQLite (stdlib `sqlite3`) | Document registry. Zero setup |
-| PDF parsing | `pypdf` (via `PyPDFLoader`) | Pure Python, page numbers included |
-| DOCX parsing | `docx2txt` (via `Docx2txtLoader`) | Simple and light |
+| PDF parsing | `pypdf` (`PdfReader`) | Pure Python, page numbers included |
+| DOCX parsing | `docx2txt` (`docx2txt.process`) | Simple and light |
 | Config | `python-dotenv` + `pydantic-settings` | Typed settings from `.env` |
 | Tests | `pytest` | Standard |
 | Lint/format | `ruff` | One tool for both |
@@ -121,7 +122,7 @@ smart-doc-assistant/
 - SQLite for the document registry, accessed only through `core/registry.py`.
 - FAISS for vectors, accessed only through `core/vectorstore.py`.
 - One FAISS index for all documents, filtered by `doc_id` metadata. Simple, and fine for hundreds of documents.
-- **Deleting a doc:** FAISS supports `delete(ids)` through LangChain's wrapper. Store chunk ids per document in SQLite so deletion is exact.
+- **Deleting a doc:** `core/vectorstore.py` removes the vectors by chunk id. Store chunk ids per document in SQLite so deletion is exact.
 - See DATABASE.md.
 
 ## 6. Authentication / authorization
@@ -179,7 +180,7 @@ DATA_DIR=./data
 ## 12. Security boundaries
 
 - Secrets only in `.env` (local) or `st.secrets` (cloud). `.env` and `data/` in `.gitignore`.
-- FAISS `load_local` needs `allow_dangerous_deserialization=True` because it uses pickle. **Only load indexes the app created itself, from `DATA_DIR`. Never load an index file from an upload or URL.**
+- The index is stored as `index.faiss` plus `chunks.json`, so loading it runs no pickle. An index from before that change (`index.pkl`) is read once with an unpickler that allows only LangChain `Document` objects, then rewritten in the new format. **Only load indexes the app created itself, from `DATA_DIR`. Never load an index file from an upload or URL.**
 - Validate file extension and size before saving. Sanitize file names (use `doc_id` on disk, keep original name only as metadata).
 - Uploaded content goes into prompts. Treat document text as data: the system prompt tells the model to ignore instructions inside documents.
 - Answers are shown as markdown, but link and image syntax is escaped, and an invisible word joiner (U+2060) breaks bare web and email addresses so Streamlit doesn't turn them into links (`safe_answer` in `ui/components.py`). Source snippets get the same treatment. A copied address contains that invisible character. A planted instruction could otherwise make the model write an image that loads from another site, or a link that carries document text in its address.

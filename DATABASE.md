@@ -7,7 +7,7 @@
 | Store | Tech | Location |
 |---|---|---|
 | Document registry | SQLite 3 (Python stdlib) | `data/app.db` |
-| Vector index | FAISS (via LangChain `FAISS` wrapper) | `data/index/index.faiss` + `data/index/index.pkl` |
+| Vector index | FAISS (`faiss-cpu`, wrapped by `core/vectorstore.py`) | `data/index/index.faiss` + `data/index/chunks.json` |
 | Original files | Filesystem | `data/uploads/{doc_id}{ext}` |
 | Index metadata | JSON | `data/index/meta.json` |
 
@@ -37,14 +37,14 @@ Needed so we can delete a document's vectors exactly.
 
 | Column | Type | Constraints | Notes |
 |---|---|---|---|
-| `id` | TEXT | PRIMARY KEY | Same id used as the FAISS docstore id |
+| `id` | TEXT | PRIMARY KEY | Same id as the chunk's `id` in `data/index/chunks.json` |
 | `document_id` | TEXT | NOT NULL, FK → documents.id ON DELETE CASCADE | |
 | `chunk_index` | INTEGER | NOT NULL | Order within the document |
 | `page` | INTEGER | NULL | |
 
 `UNIQUE(document_id, chunk_index)`
 
-Chunk text itself is **not** duplicated in SQLite. It already lives in the FAISS docstore.
+Chunk text itself is **not** duplicated in SQLite. It already lives in `data/index/chunks.json`.
 
 ### Pragmas
 - `PRAGMA foreign_keys = ON;` on every connection
@@ -55,18 +55,21 @@ Chunk text itself is **not** duplicated in SQLite. It already lives in the FAISS
 ```
 documents 1 ──── * chunks
     │                 │
-    │                 └── id ═══ FAISS docstore id (1:1)
+    │                 └── id ═══ chunks.json id (1:1)
     └── id ═══ data/uploads/{id}{ext}
 ```
 
 ## 4. FAISS vector store
 
 - One index for all documents.
-- Each vector's docstore entry is a LangChain `Document`:
-  - `page_content`: chunk text
+- `index.faiss`: a flat L2 index (`IndexFlatL2`). Row n is the n-th entry of `chunks.json`.
+- `chunks.json`: a list of `{ "id", "text", "metadata" }`, in row order:
+  - `id`: chunk id, same as `chunks.id` in SQLite
+  - `text`: chunk text
   - `metadata`: `{ "doc_id", "source" (file name), "page", "chunk_index" }`
 - `meta.json`: `{ "embed_model": "ollama:<model>", "dimension": <int>, "updated_at": "<iso>" }`
-- Filter at query time with `filter={"doc_id": [...]}` or a callable filter, depending on what the installed LangChain version supports. Check at setup.
+- Search runs over every row, then keeps the rows whose `doc_id` is selected, nearest first, up to k.
+- **Migration:** before this format the index was written by LangChain's FAISS wrapper as `index.faiss` + `index.pkl`. `load_index()` finds a folder without `chunks.json`, reads the old pickle with an unpickler that only allows LangChain `Document` objects, and saves the index again in the new format (same vectors, same order). Nothing needs re-embedding.
 
 ## 5. Indexes (SQLite)
 

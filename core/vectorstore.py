@@ -1,13 +1,17 @@
 """FAISS index access. The only module that touches FAISS."""
 
 import json
+import pickle
 import shutil
 from collections.abc import Callable
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from threading import RLock
 
-from langchain_community.vectorstores import FAISS
+import faiss
+import numpy as np
+from langchain_core.callbacks import CallbackManagerForRetrieverRun
 from langchain_core.documents import Document
 from langchain_core.embeddings import Embeddings
 from langchain_core.retrievers import BaseRetriever
@@ -23,17 +27,106 @@ EMBED_BATCH_SIZE = 16
 # shortcut: guards one process only, use a file lock if the app ever runs as several.
 _lock = RLock()
 
+Metadata = dict[str, str | int | None]
 
-def load_index(embeddings: Embeddings) -> FAISS | None:
-    """Load the app's own index from DATA_DIR, or return None if there is none."""
+
+@dataclass
+class Chunk:
+    """One stored chunk. Its position in VectorIndex.chunks is its FAISS row."""
+
+    id: str
+    text: str
+    metadata: Metadata
+
+
+@dataclass
+class VectorIndex:
+    """A FAISS index plus the chunks behind its rows, kept in the same order."""
+
+    index: faiss.Index
+    chunks: list[Chunk] = field(default_factory=list)
+
+    @classmethod
+    def empty(cls, dimension: int) -> "VectorIndex":
+        """Return an index with no chunks, using L2 distance."""
+        return cls(faiss.IndexFlatL2(dimension))
+
+    def ids(self) -> set[str]:
+        """Return the ids of all stored chunks."""
+        return {chunk.id for chunk in self.chunks}
+
+    def add(self, chunks: list[Chunk], vectors: list[list[float]]) -> None:
+        """Add chunks with their embeddings."""
+        self.index.add(np.array(vectors, dtype=np.float32))
+        self.chunks += chunks
+
+    def delete(self, ids: set[str]) -> None:
+        """Remove the chunks with these ids. A flat index keeps the rest in order."""
+        rows = [row for row, chunk in enumerate(self.chunks) if chunk.id in ids]
+        self.index.remove_ids(faiss.IDSelectorBatch(np.array(rows, dtype=np.int64)))
+        self.chunks = [chunk for chunk in self.chunks if chunk.id not in ids]
+
+    def search(self, vector: list[float], doc_ids: set[str], k: int) -> list[Chunk]:
+        """Return the k nearest chunks that belong to the given documents."""
+        query = np.array([vector], dtype=np.float32)
+        # Filtering happens after the search, so search everything or miss matches.
+        _, rows = self.index.search(query, self.index.ntotal)
+        found = [self.chunks[row] for row in rows[0] if row >= 0]
+        return [chunk for chunk in found if chunk.metadata.get("doc_id") in doc_ids][:k]
+
+    def save(self, folder: Path) -> None:
+        """Write index.faiss and chunks.json into folder."""
+        folder.mkdir(parents=True)
+        faiss.write_index(self.index, str(folder / "index.faiss"))
+        rows = [
+            {"id": chunk.id, "text": chunk.text, "metadata": chunk.metadata}
+            for chunk in self.chunks
+        ]
+        (folder / "chunks.json").write_text(json.dumps(rows), encoding="utf-8")
+
+    @classmethod
+    def load(cls, folder: Path) -> "VectorIndex":
+        """Read an index that save() wrote."""
+        rows = json.loads((folder / "chunks.json").read_text(encoding="utf-8"))
+        chunks = [Chunk(row["id"], row["text"], row["metadata"]) for row in rows]
+        return cls(faiss.read_index(str(folder / "index.faiss")), chunks)
+
+
+class ChunkRetriever(BaseRetriever):
+    """Finds the k best chunks of some documents. Returned by get_retriever."""
+
+    index: VectorIndex
+    embeddings: Embeddings
+    doc_ids: set[str]
+    k: int
+
+    model_config = {"arbitrary_types_allowed": True}
+
+    def _get_relevant_documents(
+        self, query: str, *, run_manager: CallbackManagerForRetrieverRun
+    ) -> list[Document]:
+        vector = self.embeddings.embed_query(query)
+        return [
+            Document(
+                page_content=chunk.text, metadata=dict(chunk.metadata), id=chunk.id
+            )
+            for chunk in self.index.search(vector, self.doc_ids, self.k)
+        ]
+
+
+def load_index() -> VectorIndex | None:
+    """Load the app's own index from DATA_DIR, or return None if there is none.
+
+    An index written by the old LangChain wrapper is converted on first load.
+    """
     with _lock:
         _recover()
-        if not _live_dir().exists():
+        live = _live_dir()
+        if not live.exists():
             return None
-        # The index is a pickle. Safe only because the app itself wrote this folder.
-        return FAISS.load_local(
-            str(_live_dir()), embeddings, allow_dangerous_deserialization=True
-        )
+        if not (live / "chunks.json").exists():
+            _save(_load_legacy(live), index_embed_model())
+        return VectorIndex.load(live)
 
 
 def add_chunks(
@@ -53,38 +146,29 @@ def add_chunks(
     settings = settings or get_settings()
     if not replace:
         _require_same_model(settings)
-    embeddings = get_embeddings(settings)
-    texts = [chunk.page_content for chunk in chunks]
-    vectors: list[list[float]] = []
-    for start in range(0, len(texts), EMBED_BATCH_SIZE):
-        with provider_errors(settings):
-            vectors += embeddings.embed_documents(
-                texts[start : start + EMBED_BATCH_SIZE]
-            )
-        if on_progress:
-            on_progress(len(vectors) / len(texts))
-
-    pairs = list(zip(texts, vectors, strict=True))
-    metadatas = [chunk.metadata for chunk in chunks]
+    vectors = _embed(chunks, settings, on_progress)
+    stored = [
+        Chunk(id_, chunk.page_content, chunk.metadata)
+        for id_, chunk in zip(ids, chunks, strict=True)
+    ]
     # Loaded only now, because embedding takes minutes and others may save meanwhile.
     with _lock:
         if not replace:
             _require_same_model(settings)
-        index = None if replace else load_index(embeddings)
+        index = None if replace else load_index()
         if index is None:
-            index = FAISS.from_embeddings(pairs, embeddings, metadatas, ids)
-        else:
-            index.add_embeddings(pairs, metadatas, ids)
+            index = VectorIndex.empty(len(vectors[0]))
+        index.add(stored, vectors)
         _save(index, embed_model_id(settings))
 
 
 def delete_chunks(ids: list[str]) -> None:
     """Remove chunks from the index. Ids that are not in it are ignored."""
     with _lock:
-        index = load_index(get_embeddings(get_settings()))
+        index = load_index()
         if index is None:
             return
-        stored = set(index.index_to_docstore_id.values())
+        stored = index.ids()
         found = stored.intersection(ids)
         if not found:
             return
@@ -94,9 +178,8 @@ def delete_chunks(ids: list[str]) -> None:
             _live_dir().rename(_tmp_dir())
             shutil.rmtree(_tmp_dir(), ignore_errors=True)
             return
-        model = index_embed_model()
-        index.delete(list(found))
-        _save(index, model)
+        index.delete(found)
+        _save(index, index_embed_model())
 
 
 def get_retriever(
@@ -110,16 +193,11 @@ def get_retriever(
     settings = settings or get_settings()
     with _lock:
         _require_same_model(settings)
-        index = load_index(get_embeddings(settings))
+        index = load_index()
     if index is None:
         raise EmbeddingMismatchError("There is no index. Re-index to keep searching.")
-    return index.as_retriever(
-        search_kwargs={
-            "k": k,
-            "filter": {"doc_id": doc_ids},
-            # FAISS filters after the search, so fetch everything or miss matches.
-            "fetch_k": index.index.ntotal,
-        }
+    return ChunkRetriever(
+        index=index, embeddings=get_embeddings(settings), doc_ids=set(doc_ids), k=k
     )
 
 
@@ -132,6 +210,24 @@ def index_embed_model() -> str | None:
             return None
         model: str = json.loads(meta.read_text(encoding="utf-8"))["embed_model"]
         return model
+
+
+def _embed(
+    chunks: list[Document],
+    settings: Settings,
+    on_progress: Callable[[float], None] | None,
+) -> list[list[float]]:
+    embeddings = get_embeddings(settings)
+    texts = [chunk.page_content for chunk in chunks]
+    vectors: list[list[float]] = []
+    for start in range(0, len(texts), EMBED_BATCH_SIZE):
+        with provider_errors(settings):
+            vectors += embeddings.embed_documents(
+                texts[start : start + EMBED_BATCH_SIZE]
+            )
+        if on_progress:
+            on_progress(len(vectors) / len(texts))
+    return vectors
 
 
 def _live_dir() -> Path:
@@ -152,11 +248,11 @@ def _require_same_model(settings: Settings) -> None:
             raise EmbeddingMismatchError("The index uses a different embedding model")
 
 
-def _save(index: FAISS, embed_model: str | None) -> None:
+def _save(index: VectorIndex, embed_model: str | None) -> None:
     """Write to index_tmp, then swap it in. The old index survives any failure."""
     live, tmp, old = _live_dir(), _tmp_dir(), _old_dir()
     shutil.rmtree(tmp, ignore_errors=True)
-    index.save_local(str(tmp))
+    index.save(tmp)
     meta = {
         "embed_model": embed_model,
         "dimension": index.index.d,
@@ -178,3 +274,38 @@ def _recover() -> None:
     """Put the old index back if a swap stopped halfway."""
     if _old_dir().exists() and not _live_dir().exists():
         _old_dir().rename(_live_dir())
+
+
+class _LegacyDocstore:
+    """Stands in for the old langchain_community InMemoryDocstore when unpickling."""
+
+    _dict: dict[str, Document]
+
+
+class _LegacyUnpickler(pickle.Unpickler):
+    """Reads the old index.pkl, and refuses any class except the two it holds."""
+
+    def find_class(self, module: str, name: str) -> type:
+        if (module, name) == (
+            "langchain_community.docstore.in_memory",
+            "InMemoryDocstore",
+        ):
+            return _LegacyDocstore
+        if (module, name) == ("langchain_core.documents.base", "Document"):
+            return Document
+        raise pickle.UnpicklingError(f"Unexpected class {module}.{name} in the index")
+
+
+def _load_legacy(folder: Path) -> VectorIndex:
+    """Read index.faiss + index.pkl as written by the LangChain FAISS wrapper.
+
+    Safe only because the app itself wrote this folder, and the unpickler allows
+    nothing but plain documents.
+    """
+    with (folder / "index.pkl").open("rb") as file:
+        docstore, row_to_id = _LegacyUnpickler(file).load()
+    chunks = []
+    for row in range(len(row_to_id)):
+        document = docstore._dict[row_to_id[row]]
+        chunks.append(Chunk(row_to_id[row], document.page_content, document.metadata))
+    return VectorIndex(faiss.read_index(str(folder / "index.faiss")), chunks)

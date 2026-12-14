@@ -1,10 +1,10 @@
 streamlit==1.68.0
 langchain==1.6.0
-langchain-community==0.4.2
 langchain-ollama==1.2.0
 langchain-text-splitters==1.2.0
 httpx==0.29.0
 faiss-cpu==1.16.1
+numpy==2.5.5
 pypdf==7.3.1
 docx2txt==0.9
 python-dotenv==1.2.4
