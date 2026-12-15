@@ -84,6 +84,7 @@ smart-doc-assistant/
 │   ├── vectorstore.py         # load/save/add/delete/search on FAISS
 │   ├── registry.py            # SQLite document registry CRUD
 │   ├── docs.py                # delete() a document everywhere
+│   ├── confidential.py        # password, lockout and idle rules for confidential docs
 │   ├── qa.py                  # answer_question() → stream + sources
 │   ├── terms.py               # names in a question checked against the documents
 │   ├── prompts.py             # all prompt templates in one place
@@ -106,6 +107,7 @@ smart-doc-assistant/
 │   ├── test_ui.py
 │   ├── test_qa.py
 │   ├── test_terms.py
+│   ├── test_confidential.py
 │   ├── test_release.py        # Phase 13 checks that run without Ollama
 │   └── eval_questions.json    # eval set for fixtures/eval_handbook.pdf
 ├── .github/workflows/ci.yml   # runs scripts/check.py on pull requests to main
@@ -131,8 +133,14 @@ smart-doc-assistant/
 
 ## 6. Authentication / authorization
 
-- **MVP:** none. Local single-user app.
-- **If deployed for a team (optional, small):** password gate using `st.secrets["APP_PASSWORD"]` checked with `hmac.compare_digest`, stored in session state. Not real multi-user; everyone shares one library.
+- **Always:** `.streamlit/config.toml` sets `server.address = "localhost"`, so other devices on the network can't open the app.
+- **Confidential documents:** the user can tag a document confidential at upload or later with a toggle in the library. Tagging needs `APP_PASSWORD`, read from `.streamlit/secrets.toml` or the environment through `core/config.py` (`app.py` calls `st.secrets.load_if_toml_exists()` first, which puts root-level secrets into the environment).
+  - Tagged documents are hidden from the library, search, chat and sources until the user enters the password. The check uses `hmac.compare_digest` and the unlock is kept in session state.
+  - After `UNLOCK_MAX_TRIES` (5) wrong passwords in a row, unlocking is blocked for `UNLOCK_LOCKOUT_MINUTES` (15). The count is shared by all browser sessions of the app process, so a new tab doesn't reset it.
+  - After `IDLE_LOCK_MINUTES` (15) with no activity they lock again. A fragment checks every 30 s, so they leave the screen even if nobody clicks. Locking clears the chat.
+  - `DELETE_CONFIDENTIAL_ON_END=true` (off by default) deletes all confidential documents when they lock, when nobody has used them for `IDLE_LOCK_MINUTES` (a background timer, which also covers a closed tab), and on the next app start.
+  - With no tagged documents none of this runs: no password prompt, no idle check work, no cleanup.
+- **If deployed for a team (optional, small):** the same password could gate the whole app. Not real multi-user; everyone shares one library.
 - **v2:** real auth (e.g. `streamlit-authenticator` or an OIDC provider) plus `owner_id` on documents and per-user FAISS indexes.
 
 ## 7. "API" architecture
@@ -172,11 +180,16 @@ TOP_K=4
 TEMPERATURE=0.1
 MAX_FILE_MB=50
 DATA_DIR=./data
+APP_PASSWORD=                  # unlocks confidential documents; better in .streamlit/secrets.toml
+UNLOCK_MAX_TRIES=5
+UNLOCK_LOCKOUT_MINUTES=15
+IDLE_LOCK_MINUTES=15
+DELETE_CONFIDENTIAL_ON_END=false
 ```
 
 ## 11. Error handling
 
-- Custom exceptions in `core/errors.py`: `UnsupportedFileError`, `FileTooLargeError`, `NoTextError`, `ProviderUnavailableError`, `EmbeddingMismatchError`, `RegistryUnreadableError`.
+- Custom exceptions in `core/errors.py`: `UnsupportedFileError`, `FileTooLargeError`, `NoTextError`, `ProviderUnavailableError`, `EmbeddingMismatchError`, `RegistryUnreadableError`, `UnlockBlockedError`.
 - `core/` raises these; `ui/` catches them and shows the copy from DESIGN.md §7.
 - Unknown exceptions: log full traceback to console, show a generic "Something went wrong" message. Never show secrets or raw provider responses.
 - Provider calls: timeout 300 s (local models on a CPU are slow to start answering), retry up to 2 times on 5xx with backoff.

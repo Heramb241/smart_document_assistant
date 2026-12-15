@@ -41,10 +41,12 @@ load_file(path: Path) -> list[Document]   # raises UnsupportedFileError, NoTextE
 ### `core/ingest.py`
 ```text
 process_file(file_name: str, data: bytes, on_progress=None,
-             settings: Settings | None = None) -> DocumentRecord
+             settings: Settings | None = None,
+             confidential: bool = False) -> DocumentRecord
     # raises UnsupportedFileError, FileTooLargeError, NoTextError,
     #        ProviderUnavailableError
     # returns existing record if hash already indexed (record.duplicate = True)
+    # confidential=True tags a new record, and tags an existing duplicate too
 
 reindex_all(on_progress=None, settings: Settings | None = None) -> int
     # number of docs re-indexed
@@ -70,7 +72,7 @@ list_documents() -> list[DocumentRecord]           # ordered by created_at desc
 get_document(doc_id: str) -> DocumentRecord | None
 find_by_hash(file_hash: str) -> DocumentRecord | None
 create_document(file_name, file_ext, file_hash, file_size_bytes,
-                embed_model) -> DocumentRecord     # status "processing"
+                embed_model, confidential=False) -> DocumentRecord  # status "processing"
 mark_ready(doc_id, chunk_count, page_count) -> None
 mark_failed(doc_id, message: str) -> None
     # both raise ValueError unless the status is "processing"
@@ -78,6 +80,7 @@ add_chunks(doc_id, chunk_rows) -> None             # rows: (chunk id, chunk inde
 replace_chunks(doc_id, chunk_rows, embed_model) -> None    # after a re-index
 get_chunk_ids(doc_id) -> list[str]
 delete_document(doc_id) -> None
+set_confidential(doc_id, confidential: bool) -> None
 cleanup_stuck() -> int
 ```
 
@@ -125,8 +128,32 @@ delete(doc_id: str) -> None   # removes vectors, rows, original file, in that or
     # raises ValueError for an unknown id. Waits for a running upload or re-index,
     # so a re-index can't bring the document back. A missing file is not an error.
 
+delete_confidential() -> int  # deletes every confidential document, all three parts
+    # returns the count. Untagged documents are never touched.
+
 reset_library() -> None       # moves the old library to DATA_DIR/backup-<time>
     # does nothing if the registry can be read
+```
+
+### `core/confidential.py`
+```text
+password_set(settings) -> bool          # APP_PASSWORD is set, so documents can be tagged
+visible_documents(documents, unlocked: bool) -> list[DocumentRecord]
+    # drops confidential documents unless unlocked
+has_confidential(documents) -> bool
+idle_expired(last_activity: float, settings, now: float) -> bool
+    # more than IDLE_LOCK_MINUTES since last_activity (time.monotonic values)
+
+UnlockGuard(clock=time.monotonic)
+    .try_unlock(password: str, settings) -> bool
+        # hmac.compare_digest against APP_PASSWORD. Raises UnlockBlockedError
+        # after UNLOCK_MAX_TRIES wrong ones in a row, for UNLOCK_LOCKOUT_MINUTES.
+        # Raises ValueError if no password is set up. One guard per app process.
+
+EndTimer(action)
+    .touch(delay_s: float) -> None      # run action once after delay_s, restarting the wait
+    .cancel() -> None
+    # used to delete confidential documents when a closed tab never locks itself
 ```
 
 ### `core/qa.py`
@@ -164,7 +191,8 @@ Raises: `ValueError` (empty question / no doc_ids), `EmbeddingMismatchError`, pr
 ```text
 DocumentRecord: id, file_name, file_ext, file_hash, file_size_bytes,
                 page_count, chunk_count, embed_model, status,
-                error_message, created_at, duplicate (bool, not stored)
+                error_message, created_at, confidential (bool),
+                duplicate (bool, not stored)
 
 ChatTurn: { role: "user" | "assistant", content: str }
 ```
@@ -179,6 +207,7 @@ ChatTurn: { role: "user" | "assistant", content: str }
 | `ProviderUnavailableError` | Connection refused / timeout, not enough memory, model not pulled, model name not set | The exception's own message: "Can't reach Ollama…", "Ollama took too long…", "Ollama doesn't have enough free memory…", "Ollama doesn't have the model…", "Set … in your .env file." |
 | `RegistryUnreadableError` | `app.db` is damaged | "Your document library can't be read…" |
 | `EmbeddingMismatchError` | Settings model ≠ index model, or the index is missing | "Re-index to keep searching." |
+| `UnlockBlockedError` | Too many wrong passwords for confidential documents. Carries `minutes_left` | "Too many wrong passwords. Try again in 15 minutes." |
 
 ## 5. External APIs
 
@@ -200,7 +229,7 @@ None.
 
 ## 8. Environment variables
 
-`OLLAMA_BASE_URL`, `OLLAMA_CHAT_MODEL`, `OLLAMA_EMBED_MODEL`, `CHUNK_SIZE`, `CHUNK_OVERLAP`, `TOP_K`, `TEMPERATURE`, `MAX_FILE_MB`, `DATA_DIR`, optional `APP_PASSWORD`.
+`OLLAMA_BASE_URL`, `OLLAMA_CHAT_MODEL`, `OLLAMA_EMBED_MODEL`, `CHUNK_SIZE`, `CHUNK_OVERLAP`, `TOP_K`, `TEMPERATURE`, `MAX_FILE_MB`, `DATA_DIR`, optional `APP_PASSWORD`, `UNLOCK_MAX_TRIES`, `UNLOCK_LOCKOUT_MINUTES`, `IDLE_LOCK_MINUTES`, `DELETE_CONFIDENTIAL_ON_END`.
 
 ## 9. Privacy and failure handling
 

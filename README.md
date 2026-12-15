@@ -34,6 +34,24 @@ Documents are searched with the embedding model they were indexed with. When you
 
 If you change `MAX_FILE_MB`, change `maxUploadSize` in `.streamlit/config.toml` too.
 
+## Confidential documents
+
+Tag a document as confidential and it stays hidden until you enter a password. Untagged documents work as before, with no password.
+
+1. Set a password. The safest place is `.streamlit/secrets.toml` (gitignored):
+
+   ```toml
+   APP_PASSWORD = "pick a long password"
+   ```
+
+   `APP_PASSWORD` in `.env` works too. Restart the app after setting it.
+2. Tick **Mark new uploads as confidential** before you drop a file, or turn on the **Confidential** toggle under a document in the library.
+3. Confidential documents disappear from the library, search and chat. Enter the password under the library to unlock them, and use **Lock confidential documents** when you're done.
+
+After 5 wrong passwords in a row, unlocking is blocked for 15 minutes. After 15 minutes without activity, confidential documents lock again and the chat is cleared. Set `DELETE_CONFIDENTIAL_ON_END=true` to delete confidential documents (file, search index entries and database row) when they lock, when nobody has used them for 15 minutes, and when the app starts. The numbers can be changed in `.env` (see `.env.example`).
+
+The app only listens on this computer (`server.address = "localhost"` in `.streamlit/config.toml`), so other devices on your network can't open it. Locked documents are hidden in the app but still stored as plain files in `data/`, so turn on drive encryption such as BitLocker if the laptop could be lost.
+
 **Privacy:** documents and questions stay on your machine, as long as you use local Ollama models and `OLLAMA_BASE_URL` points to this machine.
 
 ## Evaluation

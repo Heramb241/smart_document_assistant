@@ -64,6 +64,8 @@
 - FR-14: Delete a document (removes its vectors and metadata).
 - FR-15: Settings: chat model, embedding model, top-k, temperature.
 - FR-16: Warn when the embedding model changes that documents must be re-indexed, and offer a "Re-index all" button.
+- FR-17: Tag a document as confidential, at upload or later. Tagged documents stay hidden from the library, search and chat until the user enters the password. Removing a tag needs the password first. Without a password set up, nothing can be tagged. (Issue #25)
+- FR-18: Block unlocking for 15 minutes after 5 wrong passwords in a row. Lock confidential documents again after 15 minutes without activity. Optionally delete them when the session ends (off by default). None of this runs when no document is tagged. (Issue #25)
 
 ## 6. Non-functional requirements
 
@@ -73,7 +75,7 @@
 | Indexing | 100-page text PDF indexed in under 90 s on the same laptop. Measured on 2026-12-14 with `nomic-embed-text`: 71.5 s for 100 pages (300 chunks). The old target of 60 s was written for OpenAI; `bge-m3` took 367 s (434 chunks). |
 | Privacy | No document content leaves the machine |
 | Reliability | A failed upload never corrupts the existing index |
-| Security | Secrets only in `.env` / Streamlit secrets, never in code, logs or UI |
+| Security | Secrets only in `.env` / Streamlit secrets, never in code, logs or UI. The app only listens on localhost |
 | Usability | Works on a laptop screen and a tablet width |
 
 ## 7. Pages / screens
@@ -86,7 +88,7 @@ Single-page Streamlit app:
 
 ## 8. Roles and permissions
 
-**MVP: single user, running locally.** No login. **[Decision needed]** If you plan to deploy for a team, add a simple password gate (see ARCHITECTURE.md §Auth) or per-user libraries in v2.
+**MVP: single user, running locally.** No login, and the app only listens on localhost. Documents tagged confidential need a password to show (see ARCHITECTURE.md §6). If you plan to deploy for a team, gate the whole app with the same password or add per-user libraries in v2.
 
 ## 9. Data requirements
 
