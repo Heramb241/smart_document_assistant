@@ -18,7 +18,7 @@ Chat history isn't stored. It lives in the browser session and is gone when you 
 
 `app.db` has two tables.
 
-`documents` has one row per file: its original name, extension, SHA-256 hash, size, page count (empty for non-PDF files), chunk count, the embedding model used, status (`processing`, `ready` or `failed`), a short error message, and when it was added. The hash is unique, which is how duplicate uploads are caught.
+`documents` has one row per file: its original name, extension, SHA-256 hash, size, page count (empty for non-PDF files), chunk count, the embedding model used, status (`processing`, `ready` or `failed`), a short error message, when it was added, and whether it's tagged confidential. The hash is unique, which is how duplicate uploads are caught.
 
 `chunks` has one row per chunk: its id, document id, position and page. The id matches the chunk's id in `chunks.json`. These rows exist so a delete can remove exactly the right vectors. Chunk text isn't stored in the database, only in `chunks.json`.
 
@@ -50,4 +50,4 @@ If `app.db` is damaged, the app shows only this: "Your document library can't be
 
 ## Privacy
 
-The data folder can hold private documents, so treat it like the documents themselves. The app never writes API keys there and never logs document text or prompts. Logs only carry ids, sizes, timings and error types.
+The data folder can hold private documents, so treat it like the documents themselves. Documents tagged confidential are only hidden inside the app. Their files, vectors and rows sit in the data folder like any other, so use drive encryption if that matters. The app never writes API keys there and never logs document text or prompts. Logs only carry ids, sizes, timings and error types.

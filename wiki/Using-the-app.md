@@ -53,6 +53,25 @@ The model lists show what Ollama has pulled, and you can also type a name. Chang
 
 Documents can only be searched with the embedding model they were indexed with, because embeddings from two models can't be compared. When you switch, the app shows "Your documents were indexed with a different embedding model. Re-index to keep searching." and a "Re-index all" button. Re-indexing reads your stored files again and rebuilds the index with the new model. The old index stays in place until the rebuild finishes.
 
+## Confidential documents
+
+Some documents shouldn't be readable by anyone who sits down at your computer. Tag them as confidential and they stay hidden until you enter the password. Untagged documents work as normal, and if nothing is tagged you never see a password prompt.
+
+Tagging needs a password set up first, see [Configuration](Configuration.md#the-password). Without one, the boxes below are greyed out with "Set APP_PASSWORD first to tag documents as confidential."
+
+- To tag a new file, tick "Mark new uploads as confidential" under the upload box before you drop it. Uploading a file that's already in the library with this ticked tags the existing copy.
+- To tag a document that's already there, turn on the "Confidential" toggle under it.
+
+While locked, confidential documents don't show in the library, aren't searched, and never turn up in answers or sources. Under the library you'll see "Confidential documents are locked." with a password box. Enter the password and click "Unlock" to see them. Removing a tag works the same way: unlock, then turn the toggle off.
+
+Click "Lock confidential documents" when you're done. Locking also clears the chat, because answers can quote the locked documents.
+
+- A wrong password gets "That password is wrong." After 5 wrong passwords in a row, unlocking is blocked for 15 minutes: "Too many wrong passwords. Try again in 15 minutes." Opening a new tab doesn't reset this.
+- After 15 minutes without activity, confidential documents lock again by themselves and the chat clears: "Confidential documents were locked after 15 minutes without activity."
+- With `DELETE_CONFIDENTIAL_ON_END=true`, the lock button reads "Lock and delete confidential documents". Confidential documents are then deleted when you lock them, after 15 minutes unused (also when the tab was just closed), and the next time the app starts. Untagged documents are never touched.
+
+Locked documents are hidden in the app, but their files are still plain on disk in the data folder. Turn on drive encryption such as BitLocker if the laptop could be lost.
+
 ## Deleting a document
 
 Click the delete button next to a document and confirm. The app removes its vectors from the index, its rows from the database and the stored copy of the file. If an upload or re-index is running, the delete waits for it to finish, so the document can't come back.
