@@ -1,5 +1,5 @@
 [tool.ruff]
-target-version = "py311"
+target-version = "py312"
 
 [tool.ruff.lint]
 # ANN = type hints required, T20 = no print, N = naming (AGENTS.md sections 1 and 5)
