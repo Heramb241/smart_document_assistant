@@ -106,6 +106,13 @@
       "expect": [
         "2 months|two months"
       ]
+    },
+    {
+      "question": "in which year was northwind outdoor gear founded?",
+      "page": 1,
+      "expect": [
+        "2009"
+      ]
     }
   ],
   "not_in_document": [
@@ -118,6 +125,9 @@
     "Can I bring my dog to the office?",
     "When is the holiday party this year?",
     "What is the overtime pay rate?",
-    "What was the company's revenue last year?"
+    "What was the company's revenue last year?",
+    "In which year was Northwind Outdoor Supplies founded?",
+    "How do I book flights in the TripDeck portal?",
+    "How many vacation days do Southwind employees get?"
   ]
 }
