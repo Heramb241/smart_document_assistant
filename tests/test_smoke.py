@@ -11,7 +11,7 @@ from conftest import FakeEmbeddings
 from streamlit.testing.v1 import AppTest
 from streamlit.testing.v1.element_tree import Checkbox
 
-from core import ingest, providers, qa, registry
+from core import ingest, providers, qa, registry, vectorstore
 from core.config import Settings, get_settings
 from core.errors import NoTextError, ProviderUnavailableError
 from core.ingest import process_file
@@ -406,3 +406,148 @@ def test_confidential_documents_left_from_before_are_deleted_at_start(
     get_settings.cache_clear()
     run_app()
     assert registry.get_document(secret) is None
+
+
+# QA pass 2026-12-15. Tests marked xfail show bugs found in that pass. They are
+# strict, so a fix makes them pass and the run fails until the mark is removed.
+
+
+def all_parts_gone(doc_id: str, path: Path) -> bool:
+    """True if the document has no row, no vectors and no stored file."""
+    chunk_ids = {f"{doc_id}-0"}
+    index = vectorstore.load_index()
+    in_index = index is not None and bool(index.ids() & chunk_ids)
+    return registry.get_document(doc_id) is None and not in_index and not path.exists()
+
+
+@pytest.mark.usefixtures("password")
+def test_a_new_tab_does_not_reset_the_wrong_password_count() -> None:
+    upload_secret()
+    first = run_app()
+    for _ in range(5):
+        unlock(first, "wrong")
+    second = unlock(run_app())  # Another browser session, right password.
+    assert second.sidebar.error[0].value == (
+        "Too many wrong passwords. Try again in 15 minutes."
+    )
+    assert not doc_names(second)
+
+
+@pytest.mark.usefixtures("password")
+def test_a_library_of_only_locked_documents_shows_the_empty_state(
+    answers: FakeAnswers,
+) -> None:
+    upload_secret()
+    app = run_app()
+    assert app.info[0].value == (
+        "Upload a document in the sidebar to start asking questions."
+    )
+    assert not app.chat_input
+    assert not doc_boxes(app)
+
+
+@pytest.mark.usefixtures("password")
+def test_a_locked_document_offers_no_way_to_remove_its_tag() -> None:
+    upload("note.txt", b"hello")
+    secret = upload_secret()
+    app = run_app()
+    keys = {str(toggle.key) for toggle in app.sidebar.toggle}
+    assert f"confidential-{secret}" not in keys
+    assert f"delete-{secret}" not in {str(button.key) for button in app.sidebar.button}
+
+
+@pytest.mark.usefixtures("password")
+def test_idle_lock_clears_the_chat_and_stops_searching_the_secret(
+    answers: FakeAnswers, clock: FakeClock
+) -> None:
+    upload("note.txt", b"hello")
+    secret = upload_secret()
+    app = unlock(run_app())
+    app.chat_input[0].set_value("What is secret?").run()
+    assert secret in answers.calls[0][2]
+    assert app.chat_message
+
+    clock.now += 15 * 60 + 1
+    app.run()
+    assert not app.chat_message
+    app.chat_input[0].set_value("And now?").run()
+    assert secret not in answers.calls[1][2]
+
+
+@pytest.mark.usefixtures("password")
+def test_idle_lock_can_delete_every_part_of_confidential_documents(
+    monkeypatch: pytest.MonkeyPatch, clock: FakeClock
+) -> None:
+    monkeypatch.setenv("DELETE_CONFIDENTIAL_ON_END", "true")
+    get_settings.cache_clear()
+    kept = upload("note.txt", b"hello")
+    app = run_app()  # Startup deletes leftovers, so the secret comes after it.
+    secret = upload_secret("later.txt", b"later secret")
+    record = registry.get_document(secret)
+    assert record is not None
+    path = ingest.upload_path(record)
+    unlock(app.run())
+    assert doc_names(app) == {"note.txt", "later.txt"}
+
+    clock.now += 15 * 60 + 1
+    app.run()
+    assert all_parts_gone(secret, path)
+    assert registry.get_document(kept) is not None
+    assert doc_names(app) == {"note.txt"}
+
+
+@pytest.mark.usefixtures("password")
+def test_deleting_an_unlocked_confidential_document_removes_every_part() -> None:
+    secret = upload_secret()
+    record = registry.get_document(secret)
+    assert record is not None
+    path = ingest.upload_path(record)
+    app = unlock(run_app())
+    app.sidebar.button(key=f"delete-{secret}").click().run()
+    app.sidebar.button(key=f"confirm-{secret}").click().run()
+    assert not app.exception
+    assert all_parts_gone(secret, path)
+
+
+def failing_upload_script() -> None:
+    from core import registry
+    from ui import state
+    from ui.components import _process_upload
+
+    registry.init_db()
+    state.init_state()
+    _process_upload("note.txt", b"hello")
+
+
+def test_ollama_failing_during_upload_shows_the_copy_and_a_failed_row(
+    fake: FakeEmbeddings,
+) -> None:
+    fake.fail_after = 0
+    app = AppTest.from_function(failing_upload_script, default_timeout=30).run()
+    assert not app.exception
+    assert app.status[0].label == "note.txt failed"
+    message = "Ollama took too long to answer. Try again or use a smaller model."
+    assert app.error[0].value == message
+    library = run_app()
+    assert library.sidebar.caption[0].value == f"Failed: {message}"
+    assert not doc_boxes(library)
+
+
+def duplicate_upload_script() -> None:
+    from ui import state
+    from ui.components import _process_upload
+
+    state.init_state()
+    _process_upload("copy.txt", b"top secret")
+
+
+@pytest.mark.usefixtures("password")
+@pytest.mark.xfail(
+    strict=True,
+    reason="Bug: while locked, uploading a copy of a confidential file says it is "
+    "already indexed, which tells the uploader the hidden document exists",
+)
+def test_a_copy_of_a_locked_document_does_not_reveal_it() -> None:
+    upload_secret()
+    app = AppTest.from_function(duplicate_upload_script, default_timeout=30).run()
+    assert "already indexed" not in app.status[0].label
