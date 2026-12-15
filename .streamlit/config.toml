@@ -9,5 +9,7 @@ secondaryBackgroundColor = "#F4F5F7"
 textColor = "#1F2328"
 
 [server]
+# Only this computer can open the app. Other devices on the network can't.
+address = "localhost"
 # Keep in step with MAX_FILE_MB in .env.
 maxUploadSize = 50

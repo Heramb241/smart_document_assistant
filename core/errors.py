@@ -23,3 +23,11 @@ class RegistryUnreadableError(Exception):
 
 class EmbeddingMismatchError(Exception):
     """The index was built with a different embedding model."""
+
+
+class UnlockBlockedError(Exception):
+    """Too many wrong passwords. Unlocking is blocked for a while."""
+
+    def __init__(self, minutes_left: int) -> None:
+        super().__init__(f"Unlocking is blocked for {minutes_left} more minutes")
+        self.minutes_left = minutes_left

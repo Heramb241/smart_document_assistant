@@ -38,12 +38,14 @@ def process_file(
     data: bytes,
     on_progress: ProgressCallback | None = None,
     settings: Settings | None = None,
+    confidential: bool = False,
 ) -> DocumentRecord:
     """Store an uploaded file and make it searchable.
 
     Returns the existing record with duplicate=True if the same bytes are already
-    indexed. If anything fails, the document is marked failed, its file is removed,
-    and the index stays as it was.
+    indexed. A confidential upload tags that existing record too. An untagged upload
+    never removes a tag. If anything fails, the document is marked failed, its file
+    is removed, and the index stays as it was.
     """
     settings = settings or get_settings()
     report = on_progress or _ignore_progress
@@ -53,11 +55,22 @@ def process_file(
     with write_lock:
         existing = registry.find_by_hash(file_hash)
         if existing and existing.status != "failed":
-            return replace(existing, duplicate=True)
+            if confidential and not existing.confidential:
+                registry.set_confidential(existing.id, True)
+            return replace(
+                existing,
+                confidential=existing.confidential or confidential,
+                duplicate=True,
+            )
         if existing:
             registry.delete_document(existing.id)
         record = registry.create_document(
-            file_name, extension, file_hash, len(data), embed_model_id(settings)
+            file_name,
+            extension,
+            file_hash,
+            len(data),
+            embed_model_id(settings),
+            confidential,
         )
         try:
             _index_document(record, data, report, settings)

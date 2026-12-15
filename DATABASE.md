@@ -30,6 +30,7 @@ Chat history lives only in `st.session_state` (not persisted in MVP).
 | `status` | TEXT | NOT NULL, CHECK in ('processing','ready','failed') | |
 | `error_message` | TEXT | NULL | Short, user-safe text |
 | `created_at` | TEXT | NOT NULL | ISO 8601 UTC |
+| `confidential` | INTEGER | NOT NULL DEFAULT 0, CHECK in (0, 1) | 1 means the user tagged it confidential. Hidden until unlocked with `APP_PASSWORD`. Added by `_migrate_2` |
 
 ### Table: `chunks`
 
@@ -101,11 +102,13 @@ Row-level security: not applicable to SQLite. Enforced in `registry.py` when mul
 - No API keys in the DB.
 - `error_message` stores short user-safe text only, never raw provider responses.
 - Deleting a document removes: the SQLite rows, the FAISS vectors, and the original file.
+- Documents with `confidential = 1` are hidden in the app until the password is entered. Their files, vectors and rows are still plain on disk, so encrypt the drive (for example with BitLocker) if that matters. With `DELETE_CONFIDENTIAL_ON_END=true` they are deleted when they lock, when nobody has used them for `IDLE_LOCK_MINUTES`, and on the next app start.
 
 ## 9. Migrations and seed
 
 - Schema created by `registry.init_db()` with `CREATE TABLE IF NOT EXISTS`.
 - Track version with `PRAGMA user_version`. Each schema change gets a numbered function in `registry.py` (`_migrate_1`, `_migrate_2`…). Run on startup.
+- `_migrate_1` creates the tables (version 1). `_migrate_2` adds `documents.confidential`, so documents from before come through untagged (version 2).
 - No seed data in the app. Test fixtures live in `tests/fixtures/`.
 
 ## 10. Backup and recovery

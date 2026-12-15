@@ -49,6 +49,7 @@ Dark mode: let Streamlit's built-in dark theme handle it. Don't hardcode colors 
 | `doc_list()` | `st.checkbox` per doc + small delete button | Shows name, pages, date in `st.caption` |
 | `chat_message()` | `st.chat_message` | User and assistant roles |
 | `source_list(sources)` | `st.expander("Sources (3)")` containing one block per source | Format: **file.pdf, p. 12** then snippet. DOCX, TXT and MD show the file name only |
+| `confidential_panel(documents)` | `st.caption` + `st.form` with a password field, or a lock button | Only shown when a document is tagged confidential |
 | `settings_panel()` | `st.expander("Settings")` with selectbox, sliders | Models, top-k, temperature |
 | `empty_state(msg)` | `st.info` | Short, one sentence, tells the next action |
 
@@ -80,6 +81,14 @@ Dark mode: let Streamlit's built-in dark theme handle it. Don't hardcode colors 
 | Name not in the documents | normal assistant message, no sources | "I couldn't find "Industrial Warmer" in the selected documents. Did you mean "Industrial Heaters"?" The "Did you mean" part lists up to three names, as "A", "B" or "C", and is left out when nothing is close. |
 | Library can't be read | `st.error` + "Reset library" button, nothing else on the page | "Your document library can't be read. Reset it to start with an empty library. Your old files are kept in a backup folder inside the data folder." |
 | Embedding model changed | `st.warning` + button | "Your documents were indexed with a different embedding model. Re-index to keep searching." |
+| Upload as confidential | `st.checkbox` under the upload box | "Mark new uploads as confidential". Help: "Only shown after you unlock them with the password." |
+| Tag in the library | `st.toggle` under each ready document | "Confidential" |
+| No password set up | checkbox and toggles disabled, help text | "Set APP_PASSWORD first to tag documents as confidential." |
+| Confidential documents locked | `st.caption` + password field + "Unlock" button in the sidebar | "Confidential documents are locked." If no password is set: "Set APP_PASSWORD to unlock them." |
+| Wrong password | `st.error` in the sidebar | "That password is wrong." |
+| Too many wrong passwords | `st.error` in the sidebar | "Too many wrong passwords. Try again in 15 minutes." |
+| Unlocked | secondary button in the sidebar | "Lock confidential documents", or "Lock and delete confidential documents" when `DELETE_CONFIDENTIAL_ON_END=true` |
+| Locked after idle time | `st.info` in the main area | "Confidential documents were locked after 15 minutes without activity." |
 
 ## 8. Responsive behavior
 

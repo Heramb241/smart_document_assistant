@@ -128,3 +128,17 @@ def test_a_failed_reset_can_be_tried_again(monkeypatch: pytest.MonkeyPatch) -> N
     docs.reset_library()
     assert registry.list_documents() == []
     assert len(list(get_settings().data_dir.glob("backup-*/uploads/*"))) == 1
+
+
+def test_delete_confidential_removes_only_tagged_documents() -> None:
+    kept = upload("sample.txt")
+    secret = process_file(
+        "secret.md", (FIXTURES / "sample.md").read_bytes(), confidential=True
+    )
+    assert docs.delete_confidential() == 1
+    assert registry.get_document(secret.id) is None
+    assert not upload_path(secret).exists()
+    assert found_doc_ids([kept.id, secret.id]) == {kept.id}
+    assert registry.get_document(kept.id) is not None
+    assert upload_path(kept).exists()
+    assert docs.delete_confidential() == 0

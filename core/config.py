@@ -4,7 +4,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Self
 
-from pydantic import Field, model_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -26,6 +26,17 @@ class Settings(BaseSettings):
     temperature: float = Field(default=0.1, ge=0)
     max_file_mb: int = Field(default=50, gt=0)
     data_dir: Path = Path("./data")
+    # Unlocks documents tagged confidential. Not set means nothing can be tagged.
+    app_password: SecretStr | None = None
+    unlock_max_tries: int = Field(default=5, ge=1)
+    unlock_lockout_minutes: float = Field(default=15, gt=0)
+    idle_lock_minutes: float = Field(default=15, gt=0)
+    delete_confidential_on_end: bool = False
+
+    @field_validator("app_password", mode="before")
+    @classmethod
+    def _blank_password_is_none(cls, value: object) -> object:
+        return None if value == "" else value
 
     @model_validator(mode="after")
     def _overlap_below_chunk_size(self) -> Self:

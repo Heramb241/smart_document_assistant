@@ -27,6 +27,7 @@ class DocumentRecord:
     status: Literal["processing", "ready", "failed"]
     error_message: str | None
     created_at: str
+    confidential: bool = False
     duplicate: bool = False  # Not stored. Set when an upload was already indexed.
 
 
@@ -41,8 +42,11 @@ def init_db() -> None:
             raise RegistryUnreadableError("The document database is damaged")
         # Takes the write lock first, so two sessions can't migrate at once.
         conn.execute("BEGIN IMMEDIATE")
-        if conn.execute("PRAGMA user_version").fetchone()[0] < 1:
+        version = conn.execute("PRAGMA user_version").fetchone()[0]
+        if version < 1:
             _migrate_1(conn)
+        if version < 2:
+            _migrate_2(conn)
 
 
 def list_documents() -> list[DocumentRecord]:
@@ -51,14 +55,14 @@ def list_documents() -> list[DocumentRecord]:
         rows = conn.execute(
             "SELECT * FROM documents ORDER BY created_at DESC, rowid DESC"
         ).fetchall()
-    return [DocumentRecord(**row) for row in rows]
+    return [_record(row) for row in rows]
 
 
 def get_document(doc_id: str) -> DocumentRecord | None:
     """Return one document, or None if the id is unknown."""
     with _connect() as conn:
         row = conn.execute("SELECT * FROM documents WHERE id = ?", (doc_id,)).fetchone()
-    return DocumentRecord(**row) if row else None
+    return _record(row) if row else None
 
 
 def find_by_hash(file_hash: str) -> DocumentRecord | None:
@@ -67,7 +71,7 @@ def find_by_hash(file_hash: str) -> DocumentRecord | None:
         row = conn.execute(
             "SELECT * FROM documents WHERE file_hash = ?", (file_hash,)
         ).fetchone()
-    return DocumentRecord(**row) if row else None
+    return _record(row) if row else None
 
 
 def create_document(
@@ -76,6 +80,7 @@ def create_document(
     file_hash: str,
     file_size_bytes: int,
     embed_model: str,
+    confidential: bool = False,
 ) -> DocumentRecord:
     """Insert a document with status "processing"."""
     record = DocumentRecord(
@@ -90,12 +95,13 @@ def create_document(
         status="processing",
         error_message=None,
         created_at=datetime.now(UTC).isoformat(timespec="microseconds"),
+        confidential=confidential,
     )
     with _connect() as conn:
         conn.execute(
             "INSERT INTO documents (id, file_name, file_ext, file_hash,"
-            " file_size_bytes, embed_model, status, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            " file_size_bytes, embed_model, status, created_at, confidential)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 record.id,
                 file_name,
@@ -105,6 +111,7 @@ def create_document(
                 embed_model,
                 record.status,
                 record.created_at,
+                int(confidential),
             ),
         )
     return record
@@ -167,6 +174,15 @@ def delete_document(doc_id: str) -> None:
         conn.execute("DELETE FROM documents WHERE id = ?", (doc_id,))
 
 
+def set_confidential(doc_id: str, confidential: bool) -> None:
+    """Turn a document's confidential tag on or off. Unknown ids are ignored."""
+    with _connect() as conn:
+        conn.execute(
+            "UPDATE documents SET confidential = ? WHERE id = ?",
+            (int(confidential), doc_id),
+        )
+
+
 def cleanup_stuck() -> int:
     """Mark documents left in "processing" by a crash as failed. Return the count."""
     with _connect() as conn:
@@ -196,6 +212,12 @@ def _connect() -> Iterator[sqlite3.Connection]:
         raise RegistryUnreadableError("The document database is damaged") from error
     finally:
         conn.close()
+
+
+def _record(row: sqlite3.Row) -> DocumentRecord:
+    values = dict(row)
+    values["confidential"] = bool(values["confidential"])
+    return DocumentRecord(**values)
 
 
 def _insert_chunks(
@@ -247,3 +269,12 @@ def _migrate_1(conn: sqlite3.Connection) -> None:
     conn.execute("CREATE INDEX idx_documents_created ON documents (created_at DESC)")
     conn.execute("CREATE INDEX idx_chunks_document ON chunks (document_id)")
     conn.execute("PRAGMA user_version = 1")
+
+
+def _migrate_2(conn: sqlite3.Connection) -> None:
+    """Add the confidential tag. Existing documents start untagged."""
+    conn.execute(
+        "ALTER TABLE documents ADD COLUMN confidential INTEGER NOT NULL DEFAULT 0"
+        " CHECK (confidential IN (0, 1))"
+    )
+    conn.execute("PRAGMA user_version = 2")

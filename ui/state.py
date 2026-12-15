@@ -14,6 +14,8 @@ _SETTINGS = "settings_override"
 _PROCESSED = "processed_uploads"
 _KNOWN = "known_doc_ids"
 _SOURCES = "answer_sources"
+_UNLOCKED = "confidential_unlocked"
+_LAST_ACTIVITY = "last_activity"
 
 
 def init_state() -> None:
@@ -25,6 +27,8 @@ def init_state() -> None:
     st.session_state.setdefault(_PROCESSED, set())
     st.session_state.setdefault(_KNOWN, set())
     st.session_state.setdefault(_SOURCES, {})
+    st.session_state.setdefault(_UNLOCKED, False)
+    st.session_state.setdefault(_LAST_ACTIVITY, 0.0)
 
 
 def chat_history() -> list[ChatTurn]:
@@ -100,3 +104,23 @@ def select_new_documents(ready_ids: list[str]) -> None:
     new = [doc_id for doc_id in ready_ids if doc_id not in known]
     known.update(new)
     set_selected_doc_ids(selected_doc_ids() + new)
+
+
+def is_unlocked() -> bool:
+    """Return True if confidential documents are unlocked in this session."""
+    return cast(bool, st.session_state[_UNLOCKED])
+
+
+def set_unlocked(unlocked: bool) -> None:
+    """Unlock or lock confidential documents for this session."""
+    st.session_state[_UNLOCKED] = unlocked
+
+
+def last_activity() -> float:
+    """Return the time.monotonic() value of the last rerun the user caused."""
+    return cast(float, st.session_state[_LAST_ACTIVITY])
+
+
+def set_last_activity(now: float) -> None:
+    """Remember when the user last did something."""
+    st.session_state[_LAST_ACTIVITY] = now

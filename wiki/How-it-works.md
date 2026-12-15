@@ -66,15 +66,16 @@ So if the question has a word with a digit in it, and that word appears in no mo
 | `app.py` | Streamlit entry point. Wires the UI to `core/` |
 | `ui/components.py` | Upload panel, library, chat, sources, settings |
 | `ui/state.py` | Session state helpers (chat history, pending delete) |
-| `core/config.py` | Typed settings read from `.env` |
+| `core/config.py` | Typed settings read from `.env` and `.streamlit/secrets.toml` |
 | `core/providers.py` | Creates the Ollama chat and embedding objects, checks Ollama is up |
 | `core/loaders.py` | Reads PDF, DOCX, TXT and MD files |
 | `core/ingest.py` | Upload pipeline and re-index |
 | `core/vectorstore.py` | FAISS index: add, delete, search, atomic saves |
 | `core/registry.py` | SQLite document registry |
-| `core/docs.py` | Deletes a document everywhere, resets a damaged library |
+| `core/docs.py` | Deletes a document everywhere, deletes confidential documents, resets a damaged library |
 | `core/qa.py` | Answers a question and returns the sources |
 | `core/terms.py` | The name check |
+| `core/confidential.py` | Password check, lockout and idle rules for confidential documents |
 | `core/prompts.py` | Every prompt template |
 | `core/errors.py` | The app's own exception types |
 

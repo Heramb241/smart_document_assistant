@@ -2,12 +2,14 @@
 
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
 import streamlit as st
 from conftest import FakeEmbeddings
 from streamlit.testing.v1 import AppTest
+from streamlit.testing.v1.element_tree import Checkbox
 
 from core import ingest, providers, qa, registry
 from core.config import Settings, get_settings
@@ -88,6 +90,11 @@ def test_core_imports_without_streamlit() -> None:
     subprocess.run([sys.executable, "-c", code], cwd=ROOT, check=True)
 
 
+def doc_boxes(app: AppTest) -> list[Checkbox]:
+    """The library's tick boxes, without the upload panel's confidential box."""
+    return [box for box in app.sidebar.checkbox if str(box.key).startswith("select-")]
+
+
 def upload(name: str, data: bytes) -> str:
     registry.init_db()
     return process_file(name, data).id
@@ -96,14 +103,14 @@ def upload(name: str, data: bytes) -> str:
 def test_library_ticks_documents_and_shows_details() -> None:
     first = upload("note.txt", b"hello")
     app = run_app()
-    [box] = app.sidebar.checkbox
+    [box] = doc_boxes(app)
     assert (box.label, box.value) == ("note.txt", True)
     assert app.sidebar.caption[0].value.startswith("1 chunks · 20")
 
     box.uncheck().run()
     upload("other.md", b"more")
     app.run()
-    ticks = {box.label: box.value for box in app.sidebar.checkbox}
+    ticks = {box.label: box.value for box in doc_boxes(app)}
     assert ticks == {"note.txt": False, "other.md": True}
     assert registry.get_document(first) is not None
 
@@ -129,7 +136,7 @@ def test_failed_upload_is_listed_without_a_checkbox() -> None:
     with pytest.raises(NoTextError):
         process_file("scan.pdf", (ROOT / "tests/fixtures/no_text.pdf").read_bytes())
     app = run_app()
-    assert not app.sidebar.checkbox
+    assert not doc_boxes(app)
     assert app.sidebar.caption[0].value == "Failed: No readable text found"
 
 
@@ -193,7 +200,7 @@ def test_question_streams_an_answer_with_sources(answers: FakeAnswers) -> None:
 def test_no_selection_warns_instead_of_asking(answers: FakeAnswers) -> None:
     upload("note.txt", b"hello")
     app = run_app()
-    app.sidebar.checkbox[0].uncheck().run()
+    doc_boxes(app)[0].uncheck().run()
     app.chat_input[0].set_value("Anything?").run()
     assert app.warning[0].value == "Select at least one document to search."
     assert answers.calls == []
@@ -242,3 +249,160 @@ def test_not_found_answer_lists_no_sources(answers: FakeAnswers) -> None:
     assert not app.chat_message[1].expander
     app.run()
     assert not app.chat_message[1].expander
+
+
+PASSWORD = "correct horse"
+
+
+@pytest.fixture
+def password(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("APP_PASSWORD", PASSWORD)
+    get_settings.cache_clear()
+
+
+class FakeClock:
+    def __init__(self) -> None:
+        self.now = 1000.0
+
+    def __call__(self) -> float:
+        return self.now
+
+
+@pytest.fixture
+def clock(monkeypatch: pytest.MonkeyPatch) -> FakeClock:
+    fake_clock = FakeClock()
+    monkeypatch.setattr(time, "monotonic", fake_clock)
+    return fake_clock
+
+
+def upload_secret(name: str = "secret.txt", data: bytes = b"top secret") -> str:
+    registry.init_db()
+    return process_file(name, data, confidential=True).id
+
+
+def doc_names(app: AppTest) -> set[str]:
+    return {box.label for box in doc_boxes(app)}
+
+
+def unlock(app: AppTest, typed: str = PASSWORD) -> AppTest:
+    app.sidebar.text_input[0].input(typed)
+    [submit] = [button for button in app.sidebar.button if button.label == "Unlock"]
+    return submit.click().run()
+
+
+def test_without_a_password_nothing_can_be_tagged() -> None:
+    upload("note.txt", b"hello")
+    app = run_app()
+    upload_box = app.sidebar.checkbox(key="confidential-upload")
+    assert upload_box.disabled
+    assert upload_box.help == "Set APP_PASSWORD first to tag documents as confidential."
+    assert not app.sidebar.text_input  # No unlock form when nothing is tagged.
+
+
+@pytest.mark.usefixtures("password")
+def test_untagged_library_asks_for_no_password() -> None:
+    upload("note.txt", b"hello")
+    app = run_app()
+    assert not app.sidebar.checkbox(key="confidential-upload").disabled
+    assert doc_names(app) == {"note.txt"}
+    assert not app.sidebar.text_input
+    assert app.chat_input
+
+
+@pytest.mark.usefixtures("password")
+def test_confidential_documents_stay_hidden_until_unlocked(
+    answers: FakeAnswers,
+) -> None:
+    upload("note.txt", b"hello")
+    secret = upload_secret()
+    app = run_app()
+    assert doc_names(app) == {"note.txt"}
+    assert "Confidential documents are locked." in [
+        caption.value for caption in app.sidebar.caption
+    ]
+    app.chat_input[0].set_value("Anything?").run()
+    assert secret not in answers.calls[0][2]  # Locked documents are never searched.
+
+    unlock(app, "wrong")
+    assert app.sidebar.error[0].value == "That password is wrong."
+    assert doc_names(app) == {"note.txt"}
+
+    unlock(app)
+    assert doc_names(app) == {"note.txt", "secret.txt"}
+    assert app.sidebar.toggle(key=f"confidential-{secret}").value
+    app.chat_input[0].set_value("And now?").run()
+    assert secret in answers.calls[1][2]
+    assert app.chat_message
+
+    app.sidebar.button[-1].click().run()  # "Lock confidential documents"
+    assert doc_names(app) == {"note.txt"}
+    assert not app.chat_message  # The answers could quote the locked document.
+    assert registry.get_document(secret) is not None
+
+
+@pytest.mark.usefixtures("password")
+def test_idle_time_locks_confidential_documents_again(clock: FakeClock) -> None:
+    upload_secret()
+    app = unlock(run_app())
+    assert doc_names(app) == {"secret.txt"}
+    clock.now += 14 * 60
+    app.run()
+    assert doc_names(app) == {"secret.txt"}
+    clock.now += 15 * 60 + 1
+    app.run()
+    assert not doc_names(app)
+    assert app.info[0].value == (
+        "Confidential documents were locked after 15 minutes without activity."
+    )
+
+
+@pytest.mark.usefixtures("password")
+def test_too_many_wrong_passwords_block_unlocking() -> None:
+    upload_secret()
+    app = run_app()
+    for _ in range(5):
+        unlock(app, "wrong")
+    assert app.sidebar.error[0].value == (
+        "Too many wrong passwords. Try again in 15 minutes."
+    )
+    unlock(app)
+    assert app.sidebar.error[0].value.startswith("Too many wrong passwords.")
+    assert not doc_names(app)
+
+
+@pytest.mark.usefixtures("password")
+def test_tagging_a_document_hides_it_while_locked() -> None:
+    doc_id = upload("note.txt", b"hello")
+    app = run_app()
+    app.sidebar.toggle(key=f"confidential-{doc_id}").set_value(True).run()
+    record = registry.get_document(doc_id)
+    assert record is not None and record.confidential
+    assert not doc_names(app)
+
+
+@pytest.mark.usefixtures("password")
+def test_locking_can_delete_confidential_documents(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("DELETE_CONFIDENTIAL_ON_END", "true")
+    get_settings.cache_clear()
+    kept = upload("note.txt", b"hello")
+    app = run_app()
+    secret = upload_secret()
+    unlock(app.run())
+    lock = app.sidebar.button[-1]
+    assert lock.label == "Lock and delete confidential documents"
+    lock.click().run()
+    assert registry.get_document(secret) is None
+    assert registry.get_document(kept) is not None
+
+
+@pytest.mark.usefixtures("password")
+def test_confidential_documents_left_from_before_are_deleted_at_start(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    secret = upload_secret()
+    monkeypatch.setenv("DELETE_CONFIDENTIAL_ON_END", "true")
+    get_settings.cache_clear()
+    run_app()
+    assert registry.get_document(secret) is None

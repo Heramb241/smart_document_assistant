@@ -34,7 +34,7 @@ def test_init_db_keeps_existing_data(db_path: Path) -> None:
     registry.init_db()
     assert registry.get_document(doc.id) == doc
     with closing(sqlite3.connect(db_path)) as conn:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 1
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 2
         assert conn.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
 
 
@@ -165,3 +165,45 @@ def test_a_locked_database_is_not_called_damaged(
         other.execute("BEGIN IMMEDIATE")
         with pytest.raises(sqlite3.OperationalError, match="locked"):
             create("a")
+
+
+def test_documents_start_untagged_and_the_tag_can_change() -> None:
+    doc = create("a")
+    assert doc.confidential is False
+    assert registry.get_document(doc.id) == doc
+
+    registry.set_confidential(doc.id, True)
+    assert registry.get_document(doc.id) == DocumentRecord(
+        **{**doc.__dict__, "confidential": True}
+    )
+    registry.set_confidential(doc.id, False)
+    assert registry.list_documents()[0].confidential is False
+
+
+def test_new_documents_can_be_tagged_at_once() -> None:
+    doc = registry.create_document(
+        "secret.pdf", ".pdf", "s", 10, "ollama:embed", confidential=True
+    )
+    assert registry.get_document(doc.id) == doc
+    assert doc.confidential is True
+
+
+def test_migration_keeps_old_documents_untagged(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("DATA_DIR", str(tmp_path / "old"))
+    get_settings.cache_clear()
+    path = tmp_path / "old" / "app.db"
+    path.parent.mkdir()
+    with closing(sqlite3.connect(path)) as conn, conn:
+        registry._migrate_1(conn)
+        conn.execute(
+            "INSERT INTO documents (id, file_name, file_ext, file_hash,"
+            " file_size_bytes, embed_model, status, created_at)"
+            " VALUES ('old', 'a.txt', '.txt', 'h', 1, 'm', 'ready', 't')"
+        )
+    registry.init_db()
+    old = registry.get_document("old")
+    assert old is not None and old.confidential is False
+    with closing(sqlite3.connect(path)) as conn:
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 2
