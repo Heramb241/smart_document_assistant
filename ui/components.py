@@ -161,7 +161,10 @@ def _process_upload(name: str, data: bytes, tag: bool = False) -> None:
             status.update(label=f"{name} failed", state="error", expanded=True)
             show_error(error, name)
             return
-    if record.duplicate:
+    # A copy of a locked confidential document must not reveal that it exists.
+    if record.duplicate and confidential.visible_documents(
+        [record], state.is_unlocked()
+    ):
         status.update(label=f"{name} is already indexed", state="complete")
     else:
         status.update(label=f"{name} is ready", state="complete")

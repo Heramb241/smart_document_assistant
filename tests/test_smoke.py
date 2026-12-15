@@ -542,12 +542,25 @@ def duplicate_upload_script() -> None:
 
 
 @pytest.mark.usefixtures("password")
-@pytest.mark.xfail(
-    strict=True,
-    reason="Bug: while locked, uploading a copy of a confidential file says it is "
-    "already indexed, which tells the uploader the hidden document exists",
-)
 def test_a_copy_of_a_locked_document_does_not_reveal_it() -> None:
     upload_secret()
     app = AppTest.from_function(duplicate_upload_script, default_timeout=30).run()
-    assert "already indexed" not in app.status[0].label
+    assert app.status[0].label == "copy.txt is ready"
+
+
+def unlocked_duplicate_upload_script() -> None:
+    from ui import state
+    from ui.components import _process_upload
+
+    state.init_state()
+    state.set_unlocked(True)
+    _process_upload("copy.txt", b"top secret")
+
+
+@pytest.mark.usefixtures("password")
+def test_a_copy_of_an_unlocked_document_says_it_is_already_indexed() -> None:
+    upload_secret()
+    app = AppTest.from_function(
+        unlocked_duplicate_upload_script, default_timeout=30
+    ).run()
+    assert app.status[0].label == "copy.txt is already indexed"
