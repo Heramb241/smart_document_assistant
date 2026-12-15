@@ -62,7 +62,7 @@ Rule: **UI never talks to FAISS, SQLite or providers directly.** It only calls f
 ### Question answering
 1. UI sends question + chat history + selected `doc_ids`.
 2. If history exists, LLM rewrites the question into a standalone question.
-3. Retriever searches FAISS with a metadata filter on `doc_id in selected`, top-k.
+3. Retriever searches FAISS with a metadata filter on `doc_id in selected`, top-k. Chunks that contain a rare code or number from the question (a word with a digit, found in at most k chunks, such as "7090") come first, then the nearest chunks by embedding. Embeddings alone often miss exact codes.
 4. Build prompt: system rules + retrieved chunks (with file/page labels) + question.
 5. Stream LLM response back to UI.
 6. Return sources (the retrieved chunks' metadata + snippet) for display.

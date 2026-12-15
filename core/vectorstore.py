@@ -2,6 +2,7 @@
 
 import json
 import pickle
+import re
 import shutil
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -28,6 +29,9 @@ EMBED_BATCH_SIZE = 16
 _lock = RLock()
 
 Metadata = dict[str, str | int | None]
+
+# A word with at least one digit, such as "7090", "A-12" or "v2".
+CODE_TERM = re.compile(r"[\w-]*\d[\w-]*")
 
 
 @dataclass
@@ -66,13 +70,23 @@ class VectorIndex:
         self.index.remove_ids(faiss.IDSelectorBatch(np.array(rows, dtype=np.int64)))
         self.chunks = [chunk for chunk in self.chunks if chunk.id not in ids]
 
-    def search(self, vector: list[float], doc_ids: set[str], k: int) -> list[Chunk]:
-        """Return the k nearest chunks that belong to the given documents."""
-        query = np.array([vector], dtype=np.float32)
+    def search(
+        self, vector: list[float], doc_ids: set[str], k: int, query: str = ""
+    ) -> list[Chunk]:
+        """Return the k best chunks that belong to the given documents.
+
+        Chunks that contain a rare code or number from the query come first, then
+        the nearest chunks by embedding.
+        """
+        vector_array = np.array([vector], dtype=np.float32)
         # Filtering happens after the search, so search everything or miss matches.
-        _, rows = self.index.search(query, self.index.ntotal)
+        _, rows = self.index.search(vector_array, self.index.ntotal)
         found = [self.chunks[row] for row in rows[0] if row >= 0]
-        return [chunk for chunk in found if chunk.metadata.get("doc_id") in doc_ids][:k]
+        ranked = [chunk for chunk in found if chunk.metadata.get("doc_id") in doc_ids]
+        exact = exact_matches(query, ranked, k)
+        exact_ids = {chunk.id for chunk in exact}
+        rest = [chunk for chunk in ranked if chunk.id not in exact_ids]
+        return (exact + rest)[:k]
 
     def save(self, folder: Path) -> None:
         """Write index.faiss and chunks.json into folder."""
@@ -90,6 +104,25 @@ class VectorIndex:
         rows = json.loads((folder / "chunks.json").read_text(encoding="utf-8"))
         chunks = [Chunk(row["id"], row["text"], row["metadata"]) for row in rows]
         return cls(faiss.read_index(str(folder / "index.faiss")), chunks)
+
+
+def exact_matches(query: str, ranked: list[Chunk], k: int) -> list[Chunk]:
+    """Return the chunks that contain a code or number from the query.
+
+    Embeddings find meaning but often miss exact codes such as "7090". A term counts
+    only if it is in k chunks or fewer, so a common number like a year changes
+    nothing. Chunks with more of the terms come first, then by their rank.
+    """
+    rare: list[set[str]] = []
+    for term in set(CODE_TERM.findall(query.lower())):
+        pattern = re.compile(rf"(?<![\w-]){re.escape(term)}(?![\w-])", re.IGNORECASE)
+        ids = {chunk.id for chunk in ranked if pattern.search(chunk.text)}
+        if 0 < len(ids) <= k:
+            rare.append(ids)
+    counts = {chunk.id: sum(chunk.id in ids for ids in rare) for chunk in ranked}
+    matched = [chunk for chunk in ranked if counts[chunk.id]]
+    # sorted() is stable, so chunks with the same count keep their embedding rank.
+    return sorted(matched, key=lambda chunk: -counts[chunk.id])[:k]
 
 
 class ChunkRetriever(BaseRetriever):
@@ -110,7 +143,7 @@ class ChunkRetriever(BaseRetriever):
             Document(
                 page_content=chunk.text, metadata=dict(chunk.metadata), id=chunk.id
             )
-            for chunk in self.index.search(vector, self.doc_ids, self.k)
+            for chunk in self.index.search(vector, self.doc_ids, self.k, query)
         ]
 
 
