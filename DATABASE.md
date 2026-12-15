@@ -87,7 +87,7 @@ That's all. Table sizes are small.
 ## 6. Validation rules
 
 - Extension and size checked in code before insert (DB CHECK is the backstop).
-- `status` transitions only: `processing → ready` or `processing → failed`.
+- `status` transitions only: `processing → ready` or `processing → failed`, plus `ready → failed` when a re-index finds the stored file missing.
 - On app start, any rows stuck in `processing` (app crashed mid-upload) are marked `failed`, and their orphan vectors/files cleaned up.
 
 ## 7. Ownership and authorization

@@ -139,6 +139,18 @@ def mark_failed(doc_id: str, message: str) -> None:
     _require_processing(updated, doc_id)
 
 
+def mark_file_missing(doc_id: str, message: str) -> None:
+    """Move a document from "ready" to "failed" because its stored file is gone."""
+    with _connect() as conn:
+        updated = conn.execute(
+            "UPDATE documents SET status = 'failed', error_message = ?"
+            " WHERE id = ? AND status = 'ready'",
+            (message, doc_id),
+        ).rowcount
+    if not updated:
+        raise ValueError(f"Document {doc_id} is not ready")
+
+
 def add_chunks(doc_id: str, chunk_rows: Iterable[tuple[str, int, int | None]]) -> None:
     """Store (chunk id, chunk index, page) rows. All of them or none."""
     with _connect() as conn:

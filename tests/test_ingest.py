@@ -222,6 +222,34 @@ def test_failed_reindex_keeps_the_old_index(fake: FakeEmbeddings) -> None:
     assert search("anything")[0]["doc_id"] == record.id
 
 
+def test_reindex_skips_a_document_whose_file_is_missing() -> None:
+    gone, kept = upload("sample.pdf"), upload("sample.txt")
+    ingest.upload_path(gone).unlink()
+    settings = get_settings().model_copy(update={"ollama_embed_model": "second"})
+
+    assert ingest.reindex_all(settings=settings) == 1
+    assert vectorstore.index_embed_model() == "ollama:second"
+    failed = registry.get_document(gone.id)
+    assert failed is not None and failed.status == "failed"
+    assert failed.error_message == "The original file is missing. Upload it again."
+    saved = registry.get_document(kept.id)
+    assert saved is not None and saved.embed_model == "ollama:second"
+    assert not ingest.needs_reindex(settings)
+    every_id = [gone.id, kept.id]
+    found = vectorstore.get_retriever(every_id, 10, settings).invoke("anything")
+    assert {document.metadata["doc_id"] for document in found} == {kept.id}
+
+
+def test_reindex_with_every_file_missing_removes_the_old_index() -> None:
+    record = upload("sample.txt")
+    ingest.upload_path(record).unlink()
+    settings = get_settings().model_copy(update={"ollama_embed_model": "second"})
+
+    assert ingest.reindex_all(settings=settings) == 0
+    assert vectorstore.load_index() is None
+    assert not ingest.needs_reindex(settings)
+
+
 def test_reindex_without_documents() -> None:
     assert ingest.reindex_all() == 0
 
