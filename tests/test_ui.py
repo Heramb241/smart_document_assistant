@@ -180,6 +180,22 @@ def test_changing_the_embedding_model_offers_a_reindex(ollama: list[str]) -> Non
     assert app.markdown[-1].value == "second"
 
 
+def test_reindex_with_a_missing_file_reindexes_the_rest(ollama: list[str]) -> None:
+    from core import registry
+    from core.ingest import process_file, upload_path
+
+    registry.init_db()
+    gone = process_file("gone.txt", b"hello there")
+    process_file("kept.txt", b"still here")
+    upload_path(gone).unlink()
+    app = AppTest.from_function(settings_script, default_timeout=30).run()
+    app.selectbox[1].select("second").run()
+    app.button[0].click().run()
+    assert not app.exception and not app.error and not app.warning
+    saved = registry.get_document(gone.id)
+    assert saved is not None and saved.status == "failed"
+
+
 def test_a_model_that_is_not_pulled_shows_the_error(ollama: list[str]) -> None:
     app = AppTest.from_function(settings_script, default_timeout=30).run()
     ollama.remove("second")

@@ -49,7 +49,7 @@ Rule: **UI never talks to FAISS, SQLite or providers directly.** It only calls f
 
 ### Ingestion
 1. UI receives uploaded file bytes.
-2. `ingest.process_file()` computes SHA-256. If the hash is in the registry, return "already indexed".
+2. `ingest.process_file()` computes SHA-256. If the hash is in the registry, return "already indexed". While confidential documents are locked and the match is confidential, the UI says "is ready" instead, so the upload does not reveal the hidden document.
 3. Insert a row in the SQLite `documents` table (status `processing`) and save the original to `data/uploads/{doc_id}{ext}`.
 4. Load with the matching loader → list of LangChain `Document`s with `page` metadata.
 5. If total extracted text is empty → raise `NoTextError`.
