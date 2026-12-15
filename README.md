@@ -24,7 +24,7 @@ Then pull a chat model and an embedding model with `ollama pull <model>`, and se
 
 ## Changing models
 
-Pull any model first, for example `ollama pull qwen2.5:7b` or `ollama pull bge-m3`. `ollama list` shows what you have.
+Pull any model first, for example `ollama pull qwen3:1.7b` for chat and `ollama pull nomic-embed-text` for embeddings. These two meet the targets in PRD section 6 on a 16 GB laptop. Bigger models such as `qwen2.5:7b` need more free memory and answer much more slowly. `ollama list` shows what you have.
 
 Open **Settings** at the bottom of the sidebar to pick the chat model, the embedding model, how many passages each answer uses (top-k) and the temperature. The lists show the models Ollama has pulled, and you can type another name. Changes apply right away to your browser tab, with no restart. To change the defaults for every session, edit `.env`.
 
@@ -50,14 +50,16 @@ The report also shows how long indexing took and how long each answer took to st
 
 | Check | How | Status |
 |---|---|---|
-| 9/10 answered with the right page | `python -m scripts.run_eval` | Passes: 15/15 (2026-12-13, `qwen2.5:7b` and `bge-m3`) |
+| 9/10 answered with the right page | `python -m scripts.run_eval` | Passes: 15/15 (2026-12-14, `qwen3:1.7b` and `nomic-embed-text`; also 15/15 on 2026-12-13 with `qwen2.5:7b` and `bge-m3`) |
 | 9/10 refusals for questions not in the document | `python -m scripts.run_eval` | Passes: 10/10 (same run) |
 | No crashes on 10 sample files across the four types | `tests/test_release.py` | Passes |
 | No document text or prompts in the logs | `tests/test_release.py` | Passes |
-| Indexing and first-token timing (PRD section 6) | Eval report, plus a 100-page PDF by hand | Measured, far over the targets. New targets to be decided, see PRD section 6 |
+| Indexing and first-token timing (PRD section 6) | Eval report, plus a 100-page PDF by hand | Passes the new targets (under 90 s to index, under 30 s to the first token): 71.5 s and 20 to 26 s on 2026-12-14. See PRD section 6 |
 | Works with the network off | Turn off Wi-Fi, upload and ask | To run. With all non-local connections blocked in the app's Python process, upload and answers worked and nothing tried to connect out |
 | New user gets a first answer within 2 minutes | Fresh clone, follow Setup | To run |
 | DESIGN section 7 and PRD section 11 states | Tests plus a manual pass | Passes: checked by hand in a browser on 2026-12-14 with a stand-in for Ollama. "Took too long" and "model name not set" by tests only |
+
+Known weak spot: questions that start from an exact code or number can miss. On a 100-page test PDF, "Which storage room has the access code 7090?" got "I couldn't find this" because search didn't return the right page, while "What is the access code for storage room 12?" worked.
 
 If `app.db` is damaged, the app shows a **Reset library** button. It moves the old database, index and files to `data/backup-<time>/` and starts an empty library, so you can upload the files again from there.
 
