@@ -364,3 +364,76 @@ def test_the_names_question_runs_at_temperature_zero(
 
 def test_system_prompt_says_a_similar_name_is_not_the_same() -> None:
     assert "A similar name is a different name." in SYSTEM_PROMPT
+
+
+# QA pass 2026-12-15. Tests marked xfail show bugs found in that pass. They are
+# strict, so a fix makes them pass and the run fails until the mark is removed.
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="Bug: a plural name is refused when the document uses the singular, "
+    "for words ending in -se (FR-12a)",
+)
+def test_the_plural_of_a_name_in_the_document_is_answered(chat: FakeChat) -> None:
+    record = process_file("sites.txt", b"Acme Warehouse is in Pune, near the river.")
+    chat.names = "Acme Warehouses"
+    reply = ask("Where are the Acme Warehouses?", record.id)
+    assert reply.startswith("The warranty")
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="Bug: the guess for a wrong code drops the hyphen, E-7090 becomes E 7090",
+)
+def test_a_wrong_code_suggests_the_code_as_written(chat: FakeChat) -> None:
+    record = process_file("errors.txt", b"Error E-7090 means the fan failed.")
+    chat.names = "E-7091"
+    assert ask("What does error E-7091 mean?", record.id) == (
+        'I couldn\'t find "E-7091" in the selected documents. Did you mean "E-7090"?'
+    )
+
+
+def test_names_and_guesses_only_come_from_the_selected_documents(
+    chat: FakeChat,
+) -> None:
+    record = resume()
+    process_file("secret.txt", b"Priya Ramen earns 90 lakh a year.")
+    chat.names = "Priya Ramen"
+    reply = ask("What education did Priya Ramen do?", record.id)
+    assert reply == (
+        'I couldn\'t find "Priya Ramen" in the selected documents. '
+        'Did you mean "Priya Raman"?'
+    )
+    assert chat.prompts == []
+
+
+def test_a_code_found_only_in_another_document_is_not_searched_there(
+    chat: FakeChat,
+) -> None:
+    first = process_file("one.txt", b"Room 12 is on floor one.")
+    process_file("two.txt", b"Room 7090 holds the payroll files.")
+    answer = answer_question("Which room is 7090?", [], [first.id])
+    assert {source.doc_id for source in answer.sources} == {first.id}
+
+
+def test_ollama_down_during_the_name_check_raises_the_design_error(
+    chat: FakeChat, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    record = resume()
+
+    def refuse(*args: object, **kwargs: object) -> ChatResult:
+        raise httpx.ConnectError("refused")
+
+    monkeypatch.setattr(FakeChat, "_generate", refuse)
+    with pytest.raises(ProviderUnavailableError, match="Can't reach Ollama"):
+        answer_question("Where did Priya Ramen study?", [], [record.id])
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="Risk: if Ollama puts a thinking model's <think> block in the answer "
+    "text, the refusal is not recognised and sources are shown under it",
+)
+def test_a_refusal_after_a_thinking_block_is_recognised() -> None:
+    assert qa.is_not_found(f"<think>Not in the context.</think>\n\n{NOT_FOUND}")
