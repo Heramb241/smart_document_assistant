@@ -68,8 +68,8 @@
 
 | Area | Requirement |
 |---|---|
-| Speed | First token of an answer in under 3 s for a 100-page doc (excluding first-time indexing). **[To confirm: set for OpenAI. Measured on 2026-12-13 with `qwen2.5:7b` on a 16 GB laptop CPU, low on free memory: 47 to 73 s for a 100-page PDF, 10 to 20 s for a 12-page PDF once the model is loaded]** |
-| Indexing | 100-page text PDF indexed in under 60 s. **[To confirm: set for OpenAI. Measured on the same laptop with `bge-m3`: 367 s for 100 pages, 434 chunks]** |
+| Speed | First token of an answer in under 30 s for a 100-page doc on a 16 GB laptop CPU, once the model is loaded (excluding first-time indexing). Measured on 2026-12-14 with `qwen3:1.7b` and `nomic-embed-text`: 20 to 26 s for a 100-page PDF, 11 to 18 s for the 12-page eval handbook. The old target of 3 s was written for OpenAI; `qwen2.5:7b` took 47 to 73 s. |
+| Indexing | 100-page text PDF indexed in under 90 s on the same laptop. Measured on 2026-12-14 with `nomic-embed-text`: 71.5 s for 100 pages (300 chunks). The old target of 60 s was written for OpenAI; `bge-m3` took 367 s (434 chunks). |
 | Privacy | No document content leaves the machine |
 | Reliability | A failed upload never corrupts the existing index |
 | Security | Secrets only in `.env` / Streamlit secrets, never in code, logs or UI |
