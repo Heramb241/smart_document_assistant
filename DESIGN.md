@@ -77,6 +77,7 @@ Dark mode: let Streamlit's built-in dark theme handle it. Don't hardcode colors 
 | Model not pulled | `st.error` | "Ollama doesn't have the model bge-m3. Pull it with `ollama pull bge-m3`." |
 | Model name not set | `st.error` | "Set OLLAMA_CHAT_MODEL in your .env file." |
 | Answer not found | normal assistant message | "I couldn't find this in the selected documents." |
+| Name not in the documents | normal assistant message, no sources | "I couldn't find "Industrial Warmer" in the selected documents. Did you mean "Industrial Heaters"?" The "Did you mean" part lists up to three names, as "A", "B" or "C", and is left out when nothing is close. |
 | Library can't be read | `st.error` + "Reset library" button, nothing else on the page | "Your document library can't be read. Reset it to start with an empty library. Your old files are kept in a backup folder inside the data folder." |
 | Embedding model changed | `st.warning` + button | "Your documents were indexed with a different embedding model. Re-index to keep searching." |
 

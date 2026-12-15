@@ -57,6 +57,7 @@
 - FR-10: Stream the answer token by token in the UI.
 - FR-11: Show sources under each answer: file name, page, and an expandable snippet.
 - FR-12: Rewrite follow-up questions into standalone questions using chat history before retrieval.
+- FR-12a: Only answer about a name (person, company, product, named thing) when that name is in the selected documents. Letter case doesn't matter, and plural or possessive forms count ("Industrial Heater" matches "Industrial Heaters"). A different spelling gets no answer: the reply names what was missing and suggests up to three close names from the documents. The same question gets the same reply every time in a chat. (Issue #22)
 
 ### 5.3 Library and settings
 - FR-13: Sidebar list of processed documents with name, pages, chunk count, date added.
