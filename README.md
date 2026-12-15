@@ -59,7 +59,7 @@ The report also shows how long indexing took and how long each answer took to st
 | New user gets a first answer within 2 minutes | Fresh clone, follow Setup | To run |
 | DESIGN section 7 and PRD section 11 states | Tests plus a manual pass | Passes: checked by hand in a browser on 2026-12-14 with a stand-in for Ollama. "Took too long" and "model name not set" by tests only |
 
-Known weak spot: questions that start from an exact code or number can miss. On a 100-page test PDF, "Which storage room has the access code 7090?" got "I couldn't find this" because search didn't return the right page, while "What is the access code for storage room 12?" worked.
+Exact codes and numbers: search puts passages that contain a rare code or number from the question first, such as "7090". Before this, "Which storage room has the access code 7090?" got "I couldn't find this" on a 100-page test PDF, because the embedding search alone didn't return the right page. Not yet rechecked with Ollama.
 
 If `app.db` is damaged, the app shows a **Reset library** button. It moves the old database, index and files to `data/backup-<time>/` and starts an empty library, so you can upload the files again from there.
 

@@ -94,6 +94,9 @@ delete_chunks(ids: list[str]) -> None                        # unknown ids are i
 get_retriever(doc_ids: list[str], k: int,
               settings: Settings | None = None) -> BaseRetriever
     # raises EmbeddingMismatchError if the model differs or the index is missing
+    # chunks holding a rare code or number from the query come first, then by embedding
+exact_matches(query: str, ranked: list[Chunk], k: int) -> list[Chunk]
+    # chunks containing a word with a digit from the query that is in at most k chunks
 index_embed_model() -> str | None                            # from meta.json
 ```
 

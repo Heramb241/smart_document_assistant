@@ -172,3 +172,51 @@ def test_core_does_not_need_langchain_community() -> None:
         [sys.executable, "-c", code], capture_output=True, text=True, check=True
     ).stdout
     assert "langchain_community" not in loaded
+
+
+def rooms(count: int) -> list[vectorstore.Chunk]:
+    return [
+        vectorstore.Chunk(
+            f"r-{number}",
+            f"Storage room {number} uses access code {7000 + number}. Built in 2020.",
+            {"doc_id": "rooms"},
+        )
+        for number in range(1, count + 1)
+    ]
+
+
+def test_exact_code_in_the_question_is_found() -> None:
+    chunks = [
+        Document(page_content=chunk.text, metadata=chunk.metadata)
+        for chunk in rooms(100)
+    ]
+    vectorstore.add_chunks(chunks, [f"r-{number}" for number in range(1, 101)])
+    found = search("Which storage room has the access code 7090?", ["rooms"])
+    assert found[0] == "Storage room 90 uses access code 7090. Built in 2020."
+    assert len(found) == 4
+
+
+@pytest.mark.parametrize(
+    ("query", "expected"),
+    [
+        ("Which room has code 7090?", ["r-90"]),
+        ("Code 7090 or room 12?", ["r-12", "r-90"]),  # Ties keep their rank.
+        ("Room 12, code 7012?", ["r-12"]),
+        ("What was built in 2020?", []),  # In every chunk, so not distinctive.
+        ("Which room has code 9999?", []),
+        ("Which room is the biggest?", []),
+    ],
+)
+def test_exact_matches_only_use_rare_terms(query: str, expected: list[str]) -> None:
+    found = vectorstore.exact_matches(query, rooms(100), 4)
+    assert [chunk.id for chunk in found] == expected
+
+
+def test_exact_terms_match_whole_words_only() -> None:
+    chunks = rooms(100)
+    assert [
+        chunk.id for chunk in vectorstore.exact_matches("code 709", chunks, 4)
+    ] == []
+    assert [chunk.id for chunk in vectorstore.exact_matches("room 9", chunks, 4)] == [
+        "r-9"
+    ]
