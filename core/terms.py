@@ -19,6 +19,11 @@ MAX_GUESSES = 3
 # match like "Outside" for "Southwind" isn't shown next to "Northwind".
 GUESS_MARGIN = 0.1
 
+# Bullets and numbering at the start of a line of the model's reply.
+LIST_MARKER = re.compile(r"^\s*(?:[-*•]|\d+[.)])\s*")
+# Quotes and markdown around a name, and punctuation after it: "**Priya Ramen.**"
+NAME_WRAPPING = re.compile(r"^[\s*_`\"'“”]+|[\s*_`\"'“”.,;:!?]+$")
+
 # Words that say nothing about which name or thing the question is about.
 STOP_WORDS = frozenset(
     """a about above after again all also am an and any are as at be been before
@@ -74,13 +79,14 @@ def unknown_words(question: str, texts: list[str]) -> list[str]:
 def parse_names(reply: str, question: str) -> list[str]:
     """Return the names from the model's reply that really are in the question.
 
-    The reply has one name per line, or NONE. Bullets, numbering, quotes and a
-    thinking block are dropped. A name the model made up is ignored.
+    The reply has one name per line, or NONE. Bullets, numbering, quotes, bold,
+    italics, backticks, a full stop at the end and a thinking block are dropped.
+    A name the model made up is ignored.
     """
     reply = re.sub(r"<think>.*?</think>", "", reply, flags=re.DOTALL)
     names: list[str] = []
     for line in reply.splitlines():
-        name = re.sub(r"^\s*(?:[-*•]|\d+[.)])\s*", "", line).strip().strip("\"'“”")
+        name = NAME_WRAPPING.sub("", LIST_MARKER.sub("", line))
         if name and name.upper() != "NONE" and name.lower() in question.lower():
             if name not in names:
                 names.append(name)

@@ -113,7 +113,8 @@ normal_word(word: str) -> str
 unknown_words(question: str, texts: list[str]) -> list[str]
     # words of the question found nowhere in the texts, common words skipped
 parse_names(reply: str, question: str) -> list[str]
-    # one name per line from the model, NONE, bullets and made-up names dropped
+    # one name per line from the model, NONE, bullets and made-up names dropped;
+    # markdown (*, _, `), quotes and trailing punctuation stripped from each name
 find_missing(names: list[str], unknown: list[str],
              texts: list[str]) -> MissingTerm | None
     # first name holding an unknown word, with its close names

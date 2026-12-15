@@ -153,12 +153,13 @@ def test_close_names_keep_the_spelling_of_the_document(
 
 @pytest.mark.parametrize(
     "reply",
-    ["- **Priya Ramen**", "Priya Ramen.", "1. `Priya Ramen`"],
-)
-@pytest.mark.xfail(
-    strict=True,
-    reason="Bug: a name in bold, in backticks or with a full stop is dropped, so "
-    "the name check is skipped and the question is answered",
+    [
+        "- **Priya Ramen**",
+        "Priya Ramen.",
+        "1. `Priya Ramen`",
+        "**Priya Ramen.**",
+        "_Priya Ramen_",
+    ],
 )
 def test_parse_names_reads_names_with_markdown_or_a_full_stop(reply: str) -> None:
     question = "What education did Priya Ramen do?"
