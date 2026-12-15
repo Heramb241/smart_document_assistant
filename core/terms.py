@@ -62,13 +62,29 @@ def unknown_words(question: str, texts: list[str]) -> list[str]:
 
     Letter case, plurals and common words such as "what" or "the" are ignored.
     """
-    known = {normal_word(word) for text in texts for word in WORD.findall(text)}
+    known = {
+        form for text in texts for word in WORD.findall(text) for form in _forms(word)
+    }
     unknown: list[str] = []
     for word in WORD.findall(question):
-        form = normal_word(word)
-        if form not in known and form not in STOP_WORDS and word not in unknown:
+        common = normal_word(word) in STOP_WORDS
+        if known.isdisjoint(_forms(word)) and not common and word not in unknown:
             unknown.append(word)
     return unknown
+
+
+def _forms(word: str) -> set[str]:
+    """Return the forms a word could have in the singular.
+
+    normal_word can't tell "boxes" (box) from "warehouses" (warehouse) or
+    "batteries" (battery) from "movies" (movie), so the plural with only the "s"
+    dropped counts too.
+    """
+    forms = {normal_word(word)}
+    word = word.lower().replace("’", "'").removesuffix("'s").removesuffix("'")
+    if len(word) > 3 and word.endswith("es"):
+        forms.add(word[:-1])
+    return forms
 
 
 def parse_names(reply: str, question: str) -> list[str]:
