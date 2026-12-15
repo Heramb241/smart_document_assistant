@@ -105,6 +105,19 @@ def test_status_only_leaves_processing() -> None:
         registry.mark_ready("missing", 1, None)
 
 
+def test_a_ready_document_with_a_missing_file_can_be_marked_failed() -> None:
+    doc, other = create("a"), create("b")
+    registry.mark_ready(doc.id, 1, None)
+    registry.mark_file_missing(doc.id, "gone")
+    saved = registry.get_document(doc.id)
+    assert saved is not None
+    assert (saved.status, saved.error_message) == ("failed", "gone")
+    with pytest.raises(ValueError):
+        registry.mark_file_missing(doc.id, "again")
+    with pytest.raises(ValueError):
+        registry.mark_file_missing(other.id, "still processing")
+
+
 def test_chunks_are_ordered_atomic_and_deleted_with_the_document() -> None:
     doc, other = create("a"), create("b")
     registry.add_chunks(doc.id, [("c2", 1, None), ("c1", 0, 1)])
