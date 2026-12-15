@@ -370,11 +370,6 @@ def test_system_prompt_says_a_similar_name_is_not_the_same() -> None:
 # strict, so a fix makes them pass and the run fails until the mark is removed.
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="Bug: a plural name is refused when the document uses the singular, "
-    "for words ending in -se (FR-12a)",
-)
 def test_the_plural_of_a_name_in_the_document_is_answered(chat: FakeChat) -> None:
     record = process_file("sites.txt", b"Acme Warehouse is in Pune, near the river.")
     chat.names = "Acme Warehouses"

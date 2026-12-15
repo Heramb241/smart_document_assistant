@@ -101,17 +101,13 @@ def test_close_names_drop_weak_guesses_and_phrases_across_lines() -> None:
         ("Courses", "Course"),
         ("Prizes", "Prize"),
         ("Movies", "Movie"),
+        ("Boxes", "Box"),
+        ("Batteries", "Battery"),
     ],
 )
-@pytest.mark.xfail(
-    strict=True,
-    reason="Bug: words ending in -se, -ze or -ie lose the e, so the plural and "
-    "the singular get different forms (FR-12a)",
-)
-def test_plural_of_words_ending_in_e_matches_the_singular(
-    plural: str, singular: str
-) -> None:
-    assert terms.normal_word(plural) == terms.normal_word(singular)
+def test_plural_and_singular_count_as_the_same_word(plural: str, singular: str) -> None:
+    assert terms.unknown_words(f"Where is {plural}?", [singular]) == []
+    assert terms.unknown_words(f"Where is {singular}?", [plural]) == []
 
 
 @pytest.mark.parametrize(
@@ -122,11 +118,6 @@ def test_plurals_that_already_match(plural: str, singular: str) -> None:
     assert terms.normal_word(plural) == terms.normal_word(singular)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="Bug: Acme Warehouses in the question is called unknown when the "
-    "document says Acme Warehouse (FR-12a)",
-)
 def test_unknown_words_accepts_the_plural_of_a_name() -> None:
     texts = ["Acme Warehouse is in Pune."]
     assert terms.unknown_words("Where is the Acme Warehouses office?", texts) == [

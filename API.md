@@ -116,6 +116,7 @@ normal_word(word: str) -> str
     # lower case, no plural or possessive: "Heaters" -> "heater"
 unknown_words(question: str, texts: list[str]) -> list[str]
     # words of the question found nowhere in the texts, common words skipped
+    # "Warehouses" matches "Warehouse" and "Boxes" matches "Box", either way round
 parse_names(reply: str, question: str) -> list[str]
     # one name per line from the model, NONE, bullets and made-up names dropped
 find_missing(names: list[str], unknown: list[str],
