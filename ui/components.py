@@ -2,11 +2,12 @@
 
 import logging
 import re
+import time
 from collections.abc import Iterable
 
 import streamlit as st
 
-from core import docs, ingest, providers, qa
+from core import confidential, docs, ingest, providers, qa, registry
 from core.config import Settings, get_settings
 from core.errors import (
     EmbeddingMismatchError,
@@ -14,6 +15,7 @@ from core.errors import (
     NoTextError,
     ProviderUnavailableError,
     RegistryUnreadableError,
+    UnlockBlockedError,
     UnsupportedFileError,
 )
 from core.qa import ChatTurn, Source
@@ -50,6 +52,17 @@ AUTOLINK_STARTS = (
 )
 MAX_TOP_K = 10
 MODEL_LIST_TTL_S = 30
+CONFIDENTIAL_LABEL = "Confidential"
+CONFIDENTIAL_UPLOAD_LABEL = "Mark new uploads as confidential"
+CONFIDENTIAL_HELP = "Only shown after you unlock them with the password."
+NO_PASSWORD_HELP = "Set APP_PASSWORD first to tag documents as confidential."
+LOCKED = "Confidential documents are locked."
+PASSWORD_LABEL = "Password"
+NO_PASSWORD_UNLOCK = "Set APP_PASSWORD to unlock them."
+WRONG_PASSWORD = "That password is wrong."
+LOCK_LABEL = "Lock confidential documents"
+LOCK_AND_DELETE_LABEL = "Lock and delete confidential documents"
+IDLE_CHECK_S = 30
 
 
 def empty_state(msg: str) -> None:
@@ -83,6 +96,8 @@ def error_message(error: Exception, file_name: str = "This file") -> str:
         return MISMATCH
     if isinstance(error, RegistryUnreadableError):
         return LIBRARY_UNREADABLE
+    if isinstance(error, UnlockBlockedError):
+        return f"Too many wrong passwords. Try again in {error.minutes_left} minutes."
     logger.exception("Unexpected error", exc_info=error)
     return SOMETHING_WRONG
 
@@ -110,13 +125,28 @@ def upload_panel() -> None:
     files = st.file_uploader(
         UPLOAD_LABEL, accept_multiple_files=True, help="Up to 50 MB each."
     )
+    tag = st.checkbox(
+        CONFIDENTIAL_UPLOAD_LABEL,
+        key="confidential-upload",
+        disabled=_tag_disabled(),
+        help=_tag_help(),
+    )
     for file in files or []:
         if not state.is_processed(file.file_id):
             state.mark_processed(file.file_id)
-            _process_upload(file.name, file.getvalue())
+            _process_upload(file.name, file.getvalue(), tag)
 
 
-def _process_upload(name: str, data: bytes) -> None:
+def _tag_disabled() -> bool:
+    """Tagging is off when no password is set up to protect the document."""
+    return not confidential.password_set(get_settings())
+
+
+def _tag_help() -> str:
+    return NO_PASSWORD_HELP if _tag_disabled() else CONFIDENTIAL_HELP
+
+
+def _process_upload(name: str, data: bytes, tag: bool = False) -> None:
     with st.status(f"Processing {name}…") as status:
 
         def report(step: str, fraction: float) -> None:
@@ -124,7 +154,9 @@ def _process_upload(name: str, data: bytes) -> None:
                 status.write(step)
 
         try:
-            record = ingest.process_file(name, data, report, state.settings_override())
+            record = ingest.process_file(
+                name, data, report, state.settings_override(), confidential=tag
+            )
         except Exception as error:
             status.update(label=f"{name} failed", state="error", expanded=True)
             show_error(error, name)
@@ -160,11 +192,32 @@ def _doc_row(doc: DocumentRecord, selected: bool) -> bool:
             ticked = False
             st.markdown(doc.file_name)
         st.caption(_doc_details(doc))
+        if doc.status == "ready":
+            _tag_toggle(doc)
     with right:
         if st.button("Delete", key=f"delete-{doc.id}", type="tertiary"):
             state.set_pending_delete(doc.id)
             st.rerun()
     return ticked
+
+
+def _tag_toggle(doc: DocumentRecord) -> None:
+    """Turn the confidential tag on or off. Tagged rows only show when unlocked."""
+    tagged = st.toggle(
+        CONFIDENTIAL_LABEL,
+        value=doc.confidential,
+        key=f"confidential-{doc.id}",
+        disabled=_tag_disabled(),
+        help=_tag_help(),
+    )
+    if tagged == doc.confidential:
+        return
+    try:
+        registry.set_confidential(doc.id, tagged)
+    except Exception as error:
+        show_error(error, doc.file_name)
+        return
+    st.rerun()
 
 
 def _doc_details(doc: DocumentRecord) -> str:
@@ -387,3 +440,99 @@ def _reindex(settings: Settings) -> None:
         show_error(error)
         return
     st.rerun()
+
+
+def confidential_panel(documents: list[DocumentRecord]) -> None:
+    """Unlock confidential documents with the password, or lock them again."""
+    if not confidential.has_confidential(documents):
+        return
+    if state.is_unlocked():
+        settings = get_settings()
+        label = (
+            LOCK_AND_DELETE_LABEL if settings.delete_confidential_on_end else LOCK_LABEL
+        )
+        if st.button(label, type="secondary"):
+            lock_confidential()
+            st.rerun()
+        return
+    st.caption(LOCKED)
+    if not confidential.password_set(get_settings()):
+        st.caption(NO_PASSWORD_UNLOCK)
+        return
+    _unlock_form()
+
+
+def _unlock_form() -> None:
+    with st.form("unlock", clear_on_submit=True, border=False):
+        password = st.text_input(PASSWORD_LABEL, type="password")
+        submitted = st.form_submit_button("Unlock")
+    if not submitted:
+        return
+    try:
+        unlocked = _unlock_guard().try_unlock(password, get_settings())
+    except Exception as error:
+        show_error(error)
+        return
+    if not unlocked:
+        st.error(WRONG_PASSWORD)
+        return
+    state.set_unlocked(True)
+    state.set_last_activity(time.monotonic())
+    st.rerun()
+
+
+def lock_confidential() -> None:
+    """Hide confidential documents again, clear the chat and maybe delete them."""
+    state.set_unlocked(False)
+    state.clear_chat()  # Answers and sources can quote confidential documents.
+    _end_timer().cancel()
+    if not get_settings().delete_confidential_on_end:
+        return
+    try:
+        docs.delete_confidential()
+    except Exception as error:
+        show_error(error)
+
+
+def track_activity() -> None:
+    """Lock confidential documents after IDLE_LOCK_MINUTES, then note this rerun.
+
+    Call once at the top of every rerun, before anything is drawn.
+    """
+    settings = get_settings()
+    now = time.monotonic()
+    if state.is_unlocked() and confidential.idle_expired(
+        state.last_activity(), settings, now
+    ):
+        lock_confidential()
+        st.info(
+            "Confidential documents were locked after "
+            f"{settings.idle_lock_minutes:g} minutes without activity."
+        )
+    state.set_last_activity(now)
+    if state.is_unlocked() and settings.delete_confidential_on_end:
+        # Deletes them even if this tab is closed and never reruns again.
+        _end_timer().touch(settings.idle_lock_minutes * 60)
+
+
+@st.fragment(run_every=IDLE_CHECK_S)
+def idle_watch() -> None:
+    """Rerun the page when the idle time is up, so locked documents leave the screen.
+
+    A fragment rerun isn't activity, so it doesn't reset the idle time.
+    """
+    if state.is_unlocked() and confidential.idle_expired(
+        state.last_activity(), get_settings(), time.monotonic()
+    ):
+        st.rerun(scope="app")
+
+
+@st.cache_resource
+def _unlock_guard() -> confidential.UnlockGuard:
+    """One guard for every session, so a new tab doesn't reset the wrong-try count."""
+    return confidential.UnlockGuard()
+
+
+@st.cache_resource
+def _end_timer() -> confidential.EndTimer:
+    return confidential.EndTimer(docs.delete_confidential)

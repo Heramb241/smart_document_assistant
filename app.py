@@ -4,7 +4,8 @@ import logging
 
 import streamlit as st
 
-from core import ingest, registry
+from core import confidential, docs, ingest, registry
+from core.config import get_settings
 from core.errors import RegistryUnreadableError
 from ui import state
 from ui.components import (
@@ -12,11 +13,14 @@ from ui.components import (
     ask,
     chat_history_view,
     clear_chat_button,
+    confidential_panel,
     doc_list,
+    idle_watch,
     no_documents,
     reindex_prompt,
     reset_prompt,
     settings_panel,
+    track_activity,
     upload_panel,
 )
 
@@ -34,8 +38,16 @@ def start_once() -> None:
     cleaned = ingest.cleanup_stuck()
     if cleaned:
         logger.info("Cleaned up %d interrupted uploads", cleaned)
+    # A session that ended with the app (closed, crashed) never deleted its files.
+    if get_settings().delete_confidential_on_end:
+        deleted = docs.delete_confidential()
+        if deleted:
+            logger.info("Deleted %d confidential documents left from before", deleted)
 
 
+# Puts APP_PASSWORD from .streamlit/secrets.toml into the environment, where
+# core/config.py reads it. Must run before the settings are first read.
+st.secrets.load_if_toml_exists()
 st.set_page_config(layout="wide", page_title="Smart Document Assistant")
 state.init_state()
 st.title("Smart Document Assistant")
@@ -46,14 +58,18 @@ except RegistryUnreadableError as error:
     reset_prompt(error)
     st.stop()
 
+track_activity()
+idle_watch()
 with st.sidebar:
     st.subheader("Upload documents")
     upload_panel()
     st.divider()
     st.subheader("Documents")
     # Read after the upload panel, so a file that just finished is listed.
-    documents = registry.list_documents()
+    library = registry.list_documents()
+    documents = confidential.visible_documents(library, state.is_unlocked())
     doc_list(documents)
+    confidential_panel(library)
     st.divider()
     settings_panel()
 
