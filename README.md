@@ -65,6 +65,8 @@ If `app.db` is damaged, the app shows a **Reset library** button. It moves the o
 
 ## Development
 
+Every pull request to `main` runs `python scripts/check.py` on GitHub Actions (`.github/workflows/ci.yml`). Run it locally before you push, so the check passes on the first try.
+
 | Task | Command |
 |---|---|
 | Lint, format check, type check and tests | `python scripts/check.py` |
