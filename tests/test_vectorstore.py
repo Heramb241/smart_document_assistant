@@ -11,9 +11,10 @@ import pytest
 from conftest import FakeEmbeddings
 from langchain_core.documents import Document
 
-from core import vectorstore
+from core import registry, vectorstore
 from core.config import Settings, get_settings
 from core.errors import EmbeddingMismatchError, ProviderUnavailableError
+from core.ingest import process_file
 
 pytestmark = pytest.mark.usefixtures("fake")
 
@@ -220,3 +221,15 @@ def test_exact_terms_match_whole_words_only() -> None:
     assert [chunk.id for chunk in vectorstore.exact_matches("room 9", chunks, 4)] == [
         "r-9"
     ]
+
+
+def test_document_texts_returns_only_the_chosen_documents(fake: FakeEmbeddings) -> None:
+    registry.init_db()
+    first = process_file("one.txt", b"Industrial Heaters for plants.")
+    process_file("two.txt", b"Rain jackets for hikers.")
+    assert vectorstore.document_texts([first.id]) == ["Industrial Heaters for plants."]
+    assert vectorstore.document_texts(["unknown"]) == []
+
+
+def test_document_texts_without_an_index_is_empty() -> None:
+    assert vectorstore.document_texts(["any"]) == []
