@@ -91,6 +91,24 @@ def test_duplicate_is_not_processed_again(fake: FakeEmbeddings, tmp_path: Path) 
     assert len(uploads(tmp_path)) == 1
 
 
+def test_confidential_upload_is_tagged() -> None:
+    data = (FIXTURES / "sample.txt").read_bytes()
+    record = process_file("sample.txt", data, confidential=True)
+    stored = registry.get_document(record.id)
+    assert record.confidential and stored is not None and stored.confidential
+
+
+def test_duplicate_upload_adds_the_tag_but_never_removes_it() -> None:
+    first = upload("sample.txt")
+    data = (FIXTURES / "sample.txt").read_bytes()
+    tagged = process_file("sample.txt", data, confidential=True)
+    assert (tagged.id, tagged.duplicate, tagged.confidential) == (first.id, True, True)
+    again = process_file("sample.txt", data)
+    assert again.confidential
+    stored = registry.get_document(first.id)
+    assert stored is not None and stored.confidential
+
+
 @pytest.mark.parametrize(
     ("name", "data", "error"),
     [

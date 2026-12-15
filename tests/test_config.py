@@ -33,6 +33,8 @@ def test_env_example_loads_and_lists_every_setting() -> None:
     [
         {"CHUNK_SIZE": "100", "CHUNK_OVERLAP": "100"},
         {"TOP_K": "0"},
+        {"UNLOCK_MAX_TRIES": "0"},
+        {"IDLE_LOCK_MINUTES": "0"},
     ],
 )
 def test_bad_values_are_rejected(
@@ -42,3 +44,23 @@ def test_bad_values_are_rejected(
         monkeypatch.setenv(name, value)
     with pytest.raises(ValidationError):
         Settings()
+
+
+def test_confidential_settings_default_to_the_story_values() -> None:
+    settings = Settings()
+    assert settings.app_password is None
+    assert (settings.unlock_max_tries, settings.unlock_lockout_minutes) == (5, 15)
+    assert settings.idle_lock_minutes == 15
+    assert settings.delete_confidential_on_end is False
+
+
+def test_blank_password_means_none_and_a_set_one_is_hidden(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("APP_PASSWORD", "")
+    assert Settings().app_password is None
+    monkeypatch.setenv("APP_PASSWORD", "hunter22")
+    settings = Settings()
+    assert settings.app_password is not None
+    assert settings.app_password.get_secret_value() == "hunter22"
+    assert "hunter22" not in repr(settings) and "hunter22" not in str(settings)

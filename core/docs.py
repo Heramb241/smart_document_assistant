@@ -33,10 +33,26 @@ def delete(doc_id: str) -> None:
         record = registry.get_document(doc_id)
         if record is None:
             raise ValueError(f"Document {doc_id} doesn't exist")
-        vectorstore.delete_chunks(registry.get_chunk_ids(doc_id))
-        registry.delete_document(doc_id)
-        upload_path(record).unlink(missing_ok=True)
-    logger.info("Deleted document %s", doc_id)
+        _delete_record(record)
+
+
+def delete_confidential() -> int:
+    """Delete every document tagged confidential, all three parts. Return the count.
+
+    Untagged documents are never touched.
+    """
+    with write_lock:
+        records = [doc for doc in registry.list_documents() if doc.confidential]
+        for record in records:
+            _delete_record(record)
+    return len(records)
+
+
+def _delete_record(record: registry.DocumentRecord) -> None:
+    vectorstore.delete_chunks(registry.get_chunk_ids(record.id))
+    registry.delete_document(record.id)
+    upload_path(record).unlink(missing_ok=True)
+    logger.info("Deleted document %s", record.id)
 
 
 def reset_library() -> None:
