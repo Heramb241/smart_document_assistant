@@ -75,3 +75,15 @@ def test_close_names_suggest_spellings_from_the_document(
 def test_close_names_returns_at_most_three() -> None:
     texts = ["Alex Smith, Alec Smith, Alex Smyth and Alix Smith met Alex Smit."]
     assert len(terms.close_names("Alex Smiths", texts)) == 3
+
+
+def test_close_names_drop_weak_guesses_and_phrases_across_lines() -> None:
+    texts = [
+        "Welcome\nNorthwind Outdoor Gear was founded in Tromso.",
+        "Outside core hours, book travel in the TripDesk portal or the HR portal.",
+    ]
+    assert terms.close_names("Northwind Outdoor Supplies", texts) == (
+        "Northwind Outdoor Gear",
+    )
+    assert terms.close_names("TripDeck portal", texts) == ("TripDesk portal",)
+    assert terms.close_names("Southwind", texts) == ("Northwind",)

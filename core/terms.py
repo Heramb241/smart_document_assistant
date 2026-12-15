@@ -7,7 +7,7 @@ of a question that never appear in the documents, and suggests close names inste
 
 import re
 from dataclasses import dataclass
-from difflib import get_close_matches
+from difflib import SequenceMatcher, get_close_matches
 
 # Letters and digits, with apostrophes inside a word ("doctor's").
 WORD = re.compile(r"[^\W_]+(?:['’][^\W_]+)*")
@@ -15,6 +15,9 @@ WORD = re.compile(r"[^\W_]+(?:['’][^\W_]+)*")
 # How alike a guess must be, from 0 to 1. "Somthankar" vs "Sonambekar" is 0.6.
 GUESS_CUTOFF = 0.6
 MAX_GUESSES = 3
+# A second or third guess must be almost as alike as the best one, so a weak
+# match like "Outside" for "Southwind" isn't shown next to "Northwind".
+GUESS_MARGIN = 0.1
 
 # Words that say nothing about which name or thing the question is about.
 STOP_WORDS = frozenset(
@@ -102,13 +105,14 @@ def find_missing(
 def close_names(name: str, texts: list[str]) -> tuple[str, ...]:
     """Return up to three phrases from the texts that look like the name.
 
-    Phrases have as many words as the name, and don't start or end with a
-    common word. Each is returned as the documents spell it.
+    Phrases have as many words as the name, stay within one line, and don't
+    start or end with a common word. Guesses much weaker than the best one are
+    dropped. Each is returned as the documents spell it.
     """
     size = len(WORD.findall(name))
     spelled: dict[str, str] = {}
-    for text in texts:
-        words = WORD.findall(text)
+    for line in (line for text in texts for line in text.splitlines()):
+        words = WORD.findall(line)
         for start in range(len(words) - size + 1):
             phrase = words[start : start + size]
             if {phrase[0].lower(), phrase[-1].lower()} & STOP_WORDS:
@@ -118,4 +122,12 @@ def close_names(name: str, texts: list[str]) -> tuple[str, ...]:
     matches = get_close_matches(
         name.lower(), spelled.keys(), n=MAX_GUESSES, cutoff=GUESS_CUTOFF
     )
-    return tuple(spelled[match] for match in matches)
+    if not matches:
+        return ()
+    best = _likeness(name, matches[0])
+    close = [m for m in matches if _likeness(name, m) >= best - GUESS_MARGIN]
+    return tuple(spelled[match] for match in close)
+
+
+def _likeness(name: str, phrase: str) -> float:
+    return SequenceMatcher(None, name.lower(), phrase).ratio()

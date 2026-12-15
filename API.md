@@ -115,7 +115,8 @@ find_missing(names: list[str], unknown: list[str],
              texts: list[str]) -> MissingTerm | None
     # first name holding an unknown word, with its close names
 close_names(name: str, texts: list[str]) -> tuple[str, ...]
-    # up to 3 phrases of the same length from the texts, similarity >= 0.6
+    # up to 3 phrases of the same length from one line of the texts, similarity
+    # >= 0.6 and within 0.1 of the best guess
 ```
 
 ### `core/docs.py`
