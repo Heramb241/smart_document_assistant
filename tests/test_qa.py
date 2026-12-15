@@ -382,10 +382,6 @@ def test_the_plural_of_a_name_in_the_document_is_answered(chat: FakeChat) -> Non
     assert reply.startswith("The warranty")
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="Bug: the guess for a wrong code drops the hyphen, E-7090 becomes E 7090",
-)
 def test_a_wrong_code_suggests_the_code_as_written(chat: FakeChat) -> None:
     record = process_file("errors.txt", b"Error E-7090 means the fan failed.")
     chat.names = "E-7091"
