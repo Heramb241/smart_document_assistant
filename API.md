@@ -97,7 +97,26 @@ get_retriever(doc_ids: list[str], k: int,
     # chunks holding a rare code or number from the query come first, then by embedding
 exact_matches(query: str, ranked: list[Chunk], k: int) -> list[Chunk]
     # chunks containing a word with a digit from the query that is in at most k chunks
+document_texts(doc_ids: list[str]) -> list[str]   # text of every chunk of these documents
 index_embed_model() -> str | None                            # from meta.json
+```
+
+### `core/terms.py`
+```text
+MissingTerm: { term: str, guesses: tuple[str, ...] }     # frozen dataclass
+
+normal_word(word: str) -> str
+    # lower case, no plural or possessive: "Heaters" -> "heater"
+unknown_words(question: str, texts: list[str]) -> list[str]
+    # words of the question found nowhere in the texts, common words skipped
+parse_names(reply: str, question: str) -> list[str]
+    # one name per line from the model, NONE, bullets and made-up names dropped
+find_missing(names: list[str], unknown: list[str],
+             texts: list[str]) -> MissingTerm | None
+    # first name holding an unknown word, with its close names
+close_names(name: str, texts: list[str]) -> tuple[str, ...]
+    # up to 3 phrases of the same length from one line of the texts, similarity
+    # >= 0.6 and within 0.1 of the best guess
 ```
 
 ### `core/docs.py`
@@ -125,13 +144,18 @@ AnswerStream:
 
 Source: { doc_id, file_name, page, snippet (≤300 chars) }
 
+name_not_found(missing: MissingTerm) -> str
+    # 'I couldn't find "X" in the selected documents. Did you mean "Y"?'
+
 is_not_found(answer: str) -> bool
-    # True if the answer is the not-found reply. The UI shows no sources then.
+    # True if the answer is a not-found reply, plain or naming a name.
+    # The UI shows no sources then.
 ```
 Raises: `ValueError` (empty question / no doc_ids), `EmbeddingMismatchError`, provider errors.
 
 - `ChatTurn`, `Source` and `AnswerStream` are frozen dataclasses in `core/qa.py`.
 - With history, the question is first rewritten into a standalone one (one extra model call), and that is what gets searched. The answer prompt gets the history and the user's original question.
+- Before the search, names in the question (and in its rewrite) are checked against the documents with `core/terms.py`. A name that isn't there gets `name_not_found(...)` as the only token and no sources, and the documents aren't searched. This takes one extra model call, at temperature 0, only when some word of the question isn't in the documents.
 - If no passage is found, `tokens` yields only "I couldn't find this in the selected documents." and the model is not called.
 - Reading `tokens` raises `ProviderUnavailableError` if Ollama fails before the first token. After that, a failure ends the stream with "(answer cut off, try again)".
 

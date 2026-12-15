@@ -61,11 +61,12 @@ Rule: **UI never talks to FAISS, SQLite or providers directly.** It only calls f
 
 ### Question answering
 1. UI sends question + chat history + selected `doc_ids`.
-2. If history exists, LLM rewrites the question into a standalone question.
-3. Retriever searches FAISS with a metadata filter on `doc_id in selected`, top-k. Chunks that contain a rare code or number from the question (a word with a digit, found in at most k chunks, such as "7090") come first, then the nearest chunks by embedding. Embeddings alone often miss exact codes.
-4. Build prompt: system rules + retrieved chunks (with file/page labels) + question.
-5. Stream LLM response back to UI.
-6. Return sources (the retrieved chunks' metadata + snippet) for display.
+2. Name check (`core/terms.py`): if a word of the question appears nowhere in the selected documents (ignoring case, plurals and common words), the LLM lists the names in the question at temperature 0. A name that holds such a word isn't in the documents, so the reply is "I couldn't find "<name>" in the selected documents." plus up to three close names from the documents, and nothing is searched or answered. When every word is in the documents, no model call is made. Meaning-based search alone treats "Sonambekar" and "Somthankar" as the same.
+3. If history exists, LLM rewrites the question into a standalone question. If the rewrite differs, it gets the same name check, so a wrong name from the history can't come back.
+4. Retriever searches FAISS with a metadata filter on `doc_id in selected`, top-k. Chunks that contain a rare code or number from the question (a word with a digit, found in at most k chunks, such as "7090") come first, then the nearest chunks by embedding. Embeddings alone often miss exact codes.
+5. Build prompt: system rules + retrieved chunks (with file/page labels) + question. The rules include "a similar name is a different name".
+6. Stream LLM response back to UI.
+7. Return sources (the retrieved chunks' metadata + snippet) for display.
 
 ## 4. Folder structure
 
@@ -84,6 +85,7 @@ smart-doc-assistant/
 │   ├── registry.py            # SQLite document registry CRUD
 │   ├── docs.py                # delete() a document everywhere
 │   ├── qa.py                  # answer_question() → stream + sources
+│   ├── terms.py               # names in a question checked against the documents
 │   ├── prompts.py             # all prompt templates in one place
 │   └── errors.py              # custom exceptions
 ├── data/                      # gitignored
@@ -103,6 +105,7 @@ smart-doc-assistant/
 │   ├── test_docs.py
 │   ├── test_ui.py
 │   ├── test_qa.py
+│   ├── test_terms.py
 │   ├── test_release.py        # Phase 13 checks that run without Ollama
 │   └── eval_questions.json    # eval set for fixtures/eval_handbook.pdf
 ├── .github/workflows/ci.yml   # runs scripts/check.py on pull requests to main

@@ -15,7 +15,7 @@ from core import qa, registry, vectorstore
 from core.config import Settings, get_settings
 from core.errors import EmbeddingMismatchError, ProviderUnavailableError
 from core.ingest import process_file
-from core.prompts import CUT_OFF_NOTE, NOT_FOUND, SYSTEM_PROMPT
+from core.prompts import CUT_OFF_NOTE, NAMES_PROMPT, NOT_FOUND, SYSTEM_PROMPT
 from core.qa import ChatTurn, answer_question
 from core.registry import DocumentRecord
 
@@ -24,11 +24,17 @@ WARRANTY = "The warranty lasts two years."
 
 
 class FakeChat(BaseChatModel):
-    """Replies with scripted text, records every prompt, can fail mid-stream."""
+    """Replies with scripted text, records every prompt, can fail mid-stream.
+
+    The question asking for names gets `names` back and is kept in name_prompts,
+    so the scripted replies and prompts stay those of the rewrite and the answer.
+    """
 
     replies: list[str]
     prompts: list[list[BaseMessage]] = []
     fail_after_words: int | None = None
+    names: str = "NONE"
+    name_prompts: list[str] = []
 
     @property
     def _llm_type(self) -> str:
@@ -41,6 +47,11 @@ class FakeChat(BaseChatModel):
         run_manager: CallbackManagerForLLMRun | None = None,
         **kwargs: object,
     ) -> ChatResult:
+        if messages[0].text.startswith(NAMES_PROMPT[:40]):
+            self.name_prompts.append(messages[0].text)
+            return ChatResult(
+                generations=[ChatGeneration(message=AIMessage(self.names))]
+            )
         self.prompts.append(messages)
         reply = AIMessage(self.replies.pop(0))
         return ChatResult(generations=[ChatGeneration(message=reply)])
@@ -221,7 +232,135 @@ def test_long_snippets_are_shortened(chat: FakeChat) -> None:
         (NOT_FOUND + CUT_OFF_NOTE, True),
         ("The warranty lasts two years [sample.pdf, p. 3].", False),
         (f"The warranty lasts two years. {NOT_FOUND}", False),
+        ('I couldn\'t find "Heramb Sonambekar" in the selected documents.', True),
+        ('I couldn’t find "A" in the selected documents. Did you mean "B"?', True),
+        ('I couldn\'t find "A" anywhere, but here it is.', False),
     ],
 )
 def test_not_found_answers_are_recognised(answer: str, not_found: bool) -> None:
     assert qa.is_not_found(answer) is not_found
+
+
+RESUME = (
+    "Priya Raman\nEducation\nB.E. Mechanical Engineering, Pune University, 2019.\n"
+    "Work\nEngineer at Northwind, building Industrial Heaters for plants."
+)
+
+
+def resume() -> DocumentRecord:
+    return process_file("resume.txt", RESUME.encode())
+
+
+def ask(question: str, doc_id: str, history: list[ChatTurn] | None = None) -> str:
+    return "".join(answer_question(question, history or [], [doc_id]).tokens).strip()
+
+
+@pytest.mark.parametrize(
+    ("question", "name", "reply"),
+    [
+        (
+            "What education did Priya Ramen do?",
+            "Priya Ramen",
+            'I couldn\'t find "Priya Ramen" in the selected documents. '
+            'Did you mean "Priya Raman"?',
+        ),
+        (
+            "What is the power rating of the Industrial Warmer?",
+            "Industrial Warmer",
+            'I couldn\'t find "Industrial Warmer" in the selected documents. '
+            'Did you mean "Industrial Heaters"?',
+        ),
+        (
+            "What is the power rating of the Toaster Oven?",
+            "Toaster Oven",
+            'I couldn\'t find "Toaster Oven" in the selected documents.',
+        ),
+    ],
+)
+def test_a_name_not_in_the_document_gets_no_answer(
+    chat: FakeChat, question: str, name: str, reply: str
+) -> None:
+    record = resume()
+    chat.names = name
+    answer = answer_question(question, [], [record.id])
+    assert (list(answer.tokens), answer.sources) == ([reply], [])
+    assert chat.prompts == []  # Neither searched nor answered.
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "What education did Priya Raman do?",
+        "what education did priya raman do?",
+        "Where are the industrial heater plants?",
+    ],
+)
+def test_the_right_name_in_any_case_or_number_is_answered(
+    chat: FakeChat, question: str
+) -> None:
+    record = resume()
+    chat.names = "Priya Raman\nindustrial heater"
+    answer = answer_question(question, [], [record.id])
+    assert answer.sources
+    assert "".join(answer.tokens).startswith("The warranty")
+    assert chat.name_prompts == []  # Every word is in the document, no model call.
+
+
+def test_a_general_word_missing_from_the_document_is_still_answered(
+    chat: FakeChat,
+) -> None:
+    record = resume()
+    answer = answer_question("Where did she study?", [], [record.id])
+    assert len(chat.name_prompts) == 1
+    assert answer.sources
+
+
+def test_the_same_wrong_name_gets_the_same_reply_later_in_the_chat(
+    chat: FakeChat,
+) -> None:
+    record = resume()
+    chat.names = "Priya Ramen"
+    question = "What education did Priya Ramen do?"
+    first = ask(question, record.id)
+    history = [
+        ChatTurn("user", "Where does Priya Raman work?"),
+        ChatTurn("assistant", "At Northwind [resume.txt]."),
+        ChatTurn("user", question),
+        ChatTurn("assistant", first),
+    ]
+    assert ask(question, record.id, history) == first
+    assert chat.prompts == []
+
+
+def test_a_rewrite_that_brings_back_a_wrong_name_gets_no_answer(
+    chat: FakeChat,
+) -> None:
+    record = resume()
+    chat.replies.insert(0, "What is the work history of Priya Ramen?")
+    chat.names = "Priya Ramen"
+    history = [
+        ChatTurn("user", "What education did Priya Ramen do?"),
+        ChatTurn("assistant", "Some earlier answer."),
+    ]
+    reply = ask("And her work history?", record.id, history)
+    assert reply.startswith('I couldn\'t find "Priya Ramen"')
+    assert len(chat.prompts) == 1  # The rewrite only, no answer.
+
+
+def test_the_names_question_runs_at_temperature_zero(
+    chat: FakeChat, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    record = resume()
+    temperatures: list[float] = []
+
+    def get_fake(settings: Settings, streaming: bool = True) -> FakeChat:
+        temperatures.append(settings.temperature)
+        return chat
+
+    monkeypatch.setattr(qa, "get_llm", get_fake)
+    list(answer_question("Where did she study?", [], [record.id]).tokens)
+    assert temperatures[0] == 0.0
+
+
+def test_system_prompt_says_a_similar_name_is_not_the_same() -> None:
+    assert "A similar name is a different name." in SYSTEM_PROMPT

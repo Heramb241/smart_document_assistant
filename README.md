@@ -38,7 +38,7 @@ If you change `MAX_FILE_MB`, change `maxUploadSize` in `.streamlit/config.toml` 
 
 ## Evaluation
 
-`python -m scripts.run_eval` checks answer quality against your local Ollama, using the models in `.env`. It indexes `tests/fixtures/eval_handbook.pdf` (a made-up 12-page employee handbook) into a temporary folder, asks the 15 answerable and 10 "not in the document" questions in `tests/eval_questions.json`, and prints each answer with PASS or FAIL. Your own documents are not touched.
+`python -m scripts.run_eval` checks answer quality against your local Ollama, using the models in `.env`. It indexes `tests/fixtures/eval_handbook.pdf` (a made-up 12-page employee handbook) into a temporary folder, asks the 16 answerable and 13 "not in the document" questions (three of them use a wrong name) in `tests/eval_questions.json`, and prints each answer with PASS or FAIL. Your own documents are not touched.
 
 - An answer passes if it has the expected fact and cites the right page, like `[eval_handbook.pdf, p. 3]`.
 - A "not in the document" question passes if the answer is the refusal "I couldn't find this in the selected documents."

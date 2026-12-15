@@ -68,12 +68,15 @@ def is_correct(answer: str, page: int, expect: list[str]) -> bool:
 
 
 def is_refusal(answer: str) -> bool:
-    """True if the answer is the not-found reply, with any apostrophe style."""
+    """True if the answer is a not-found reply, with any apostrophe style.
+
+    A reply that names a missing name, like 'I couldn't find "X"', counts too.
+    """
 
     def normal(text: str) -> str:
         return text.replace("’", "'").lower()
 
-    return normal(NOT_FOUND) in normal(answer)
+    return normal(NOT_FOUND) in normal(answer) or qa.is_not_found(answer)
 
 
 def ask(question: str, doc_id: str) -> tuple[str, float]:

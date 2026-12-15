@@ -144,6 +144,10 @@ def test_eval_script_scores_a_run(
     monkeypatch.setenv("DATA_DIR", "unused")
     assert run_eval.main() == 0
     report = capsys.readouterr().out
-    assert "Answered with the right fact and page: 14/15" in report
-    assert "Refused questions not in the document: 10/10" in report
+    answerable, refused = len(cases["answerable"]), len(cases["not_in_document"])
+    assert (
+        f"Answered with the right fact and page: {answerable - 1}/{answerable}"
+        in report
+    )
+    assert f"Refused questions not in the document: {refused}/{refused}" in report
     assert "Target 90% on both: met" in report

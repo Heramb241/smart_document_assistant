@@ -234,6 +234,17 @@ def get_retriever(
     )
 
 
+def document_texts(doc_ids: list[str]) -> list[str]:
+    """Return the text of every stored chunk of these documents."""
+    index = load_index()
+    if index is None:
+        return []
+    wanted = set(doc_ids)
+    return [
+        chunk.text for chunk in index.chunks if chunk.metadata.get("doc_id") in wanted
+    ]
+
+
 def index_embed_model() -> str | None:
     """Return the embedding model id the index was built with, or None."""
     with _lock:
