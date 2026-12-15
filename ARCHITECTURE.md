@@ -6,7 +6,7 @@
 
 | Layer | Choice | Why |
 |---|---|---|
-| Language | Python 3.11+ | Everything in the stack is Python-first |
+| Language | Python 3.12+ | Everything in the stack is Python-first |
 | UI | Streamlit | Chat components built in, fastest path to a usable app |
 | RAG orchestration | LangChain (split packages: `langchain`, `langchain-ollama`, `langchain-text-splitters`) | Splitters, retrievers and provider wrappers in one place. `langchain-community` is no longer used: LangChain stopped maintaining it, and it has no FAISS or loader replacement package |
 | Vector store | FAISS (`faiss-cpu`) through a small wrapper in `core/vectorstore.py` | Fast, local, no server, saves to disk |

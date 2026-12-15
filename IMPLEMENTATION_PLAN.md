@@ -63,7 +63,7 @@ Phase 13 Evaluation and release check
 
 **Files:** `.gitignore`, `requirements.txt`, `.env.example`, `.streamlit/config.toml`, `app.py`, `core/__init__.py`, `ui/__init__.py`, empty module files, `README.md`.
 
-**Prerequisites:** Python 3.11+. C10 resolved.
+**Prerequisites:** Python 3.12+ (was 3.11+; numpy 2.5 needs 3.12). C10 resolved.
 
 **Database/API changes:** None.
 

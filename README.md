@@ -8,7 +8,7 @@ Built with LangChain, Ollama, FAISS and Streamlit.
 
 ## Setup
 
-Needs Python 3.11 or newer and [Ollama](https://ollama.com). Commands are for PowerShell, run from the project folder.
+Needs Python 3.12 or newer (the pinned numpy needs it) and [Ollama](https://ollama.com). Commands are for PowerShell, run from the project folder.
 
 ```powershell
 python -m venv .venv

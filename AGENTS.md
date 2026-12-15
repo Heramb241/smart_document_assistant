@@ -11,7 +11,7 @@ Read this before every task. Also read PRD.md, DESIGN.md, ARCHITECTURE.md, DATAB
 
 ## 1. Code quality and naming
 
-- Python 3.11+, PEP 8, formatted and linted with `ruff`.
+- Python 3.12+, PEP 8, formatted and linted with `ruff`.
 - `snake_case` for functions/variables/files, `PascalCase` for classes, `UPPER_CASE` for constants.
 - Functions do one thing. If a function passes ~40 lines, split it.
 - No commented-out code. No `print` debugging left behind; use `logging`.
