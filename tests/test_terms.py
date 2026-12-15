@@ -141,10 +141,6 @@ def test_unknown_words_accepts_the_plural_of_a_name() -> None:
         ("Jon-Luc Picard", ["Captain Jean-Luc Picard leads."], "Jean-Luc Picard"),
     ],
 )
-@pytest.mark.xfail(
-    strict=True,
-    reason="Bug: guesses join words with spaces, so E-7090 is suggested as E 7090",
-)
 def test_close_names_keep_the_spelling_of_the_document(
     name: str, texts: list[str], guess: str
 ) -> None:

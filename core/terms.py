@@ -112,12 +112,13 @@ def close_names(name: str, texts: list[str]) -> tuple[str, ...]:
     size = len(WORD.findall(name))
     spelled: dict[str, str] = {}
     for line in (line for text in texts for line in text.splitlines()):
-        words = WORD.findall(line)
+        words = list(WORD.finditer(line))
         for start in range(len(words) - size + 1):
-            phrase = words[start : start + size]
-            if {phrase[0].lower(), phrase[-1].lower()} & STOP_WORDS:
+            first, last = words[start], words[start + size - 1]
+            if {first[0].lower(), last[0].lower()} & STOP_WORDS:
                 continue
-            spelled.setdefault(" ".join(phrase).lower(), " ".join(phrase))
+            phrase = line[first.start() : last.end()]
+            spelled.setdefault(phrase.lower(), phrase)
     spelled.pop(name.lower(), None)
     matches = get_close_matches(
         name.lower(), spelled.keys(), n=MAX_GUESSES, cutoff=GUESS_CUTOFF

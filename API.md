@@ -119,7 +119,8 @@ find_missing(names: list[str], unknown: list[str],
     # first name holding an unknown word, with its close names
 close_names(name: str, texts: list[str]) -> tuple[str, ...]
     # up to 3 phrases of the same length from one line of the texts, similarity
-    # >= 0.6 and within 0.1 of the best guess
+    # >= 0.6 and within 0.1 of the best guess. Each guess is cut from the line
+    # as written, so "E-7090" keeps its hyphen
 ```
 
 ### `core/docs.py`
