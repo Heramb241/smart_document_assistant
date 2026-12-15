@@ -263,3 +263,39 @@ def test_needs_reindex_when_the_embedding_model_changes(fake: FakeEmbeddings) ->
     ingest.reindex_all(settings=other)
     assert ingest.needs_reindex()
     assert not ingest.needs_reindex(other)
+
+
+# QA pass 2, 2026-12-15. Tests marked xfail show bugs found in that pass. They are
+# strict, so a fix makes them pass and the run fails until the mark is removed.
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="Bug: a stored file that is there but damaged still stops the re-index "
+    "of every document, unlike a missing one (#42)",
+)
+def test_reindex_skips_a_document_whose_file_is_damaged() -> None:
+    broken, kept = upload("sample.pdf"), upload("sample.txt")
+    ingest.upload_path(broken).write_bytes(b"not a pdf any more")
+    settings = get_settings().model_copy(update={"ollama_embed_model": "second"})
+
+    assert ingest.reindex_all(settings=settings) == 1
+    failed = registry.get_document(broken.id)
+    assert failed is not None and failed.status == "failed"
+    saved = registry.get_document(kept.id)
+    assert saved is not None and saved.embed_model == "ollama:second"
+    assert not ingest.needs_reindex(settings)
+
+
+def test_a_document_marked_missing_can_be_uploaded_again() -> None:
+    gone = upload("sample.txt")
+    ingest.upload_path(gone).unlink()
+    settings = get_settings().model_copy(update={"ollama_embed_model": "second"})
+    ingest.reindex_all(settings=settings)
+
+    again = process_file(
+        "sample.txt", (FIXTURES / "sample.txt").read_bytes(), settings=settings
+    )
+    assert not again.duplicate and again.status == "ready"
+    assert ingest.upload_path(again).exists()
+    assert registry.get_document(gone.id) is None
