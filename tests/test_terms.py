@@ -87,3 +87,86 @@ def test_close_names_drop_weak_guesses_and_phrases_across_lines() -> None:
     )
     assert terms.close_names("TripDeck portal", texts) == ("TripDesk portal",)
     assert terms.close_names("Southwind", texts) == ("Northwind",)
+
+
+# QA pass 2026-12-15. Tests marked xfail show bugs found in that pass. They are
+# strict, so a fix makes them pass and the run fails until the mark is removed.
+
+
+@pytest.mark.parametrize(
+    ("plural", "singular"),
+    [
+        ("Warehouses", "Warehouse"),
+        ("Enterprises", "Enterprise"),
+        ("Courses", "Course"),
+        ("Prizes", "Prize"),
+        ("Movies", "Movie"),
+    ],
+)
+@pytest.mark.xfail(
+    strict=True,
+    reason="Bug: words ending in -se, -ze or -ie lose the e, so the plural and "
+    "the singular get different forms (FR-12a)",
+)
+def test_plural_of_words_ending_in_e_matches_the_singular(
+    plural: str, singular: str
+) -> None:
+    assert terms.normal_word(plural) == terms.normal_word(singular)
+
+
+@pytest.mark.parametrize(
+    ("plural", "singular"),
+    [("Heaters", "Heater"), ("Services", "Service"), ("Branches", "Branch")],
+)
+def test_plurals_that_already_match(plural: str, singular: str) -> None:
+    assert terms.normal_word(plural) == terms.normal_word(singular)
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="Bug: Acme Warehouses in the question is called unknown when the "
+    "document says Acme Warehouse (FR-12a)",
+)
+def test_unknown_words_accepts_the_plural_of_a_name() -> None:
+    texts = ["Acme Warehouse is in Pune."]
+    assert terms.unknown_words("Where is the Acme Warehouses office?", texts) == [
+        "office"
+    ]
+
+
+@pytest.mark.parametrize(
+    ("name", "texts", "guess"),
+    [
+        ("E-7091", ["Error E-7090 means the fan failed."], "E-7090"),
+        ("Jon-Luc Picard", ["Captain Jean-Luc Picard leads."], "Jean-Luc Picard"),
+    ],
+)
+@pytest.mark.xfail(
+    strict=True,
+    reason="Bug: guesses join words with spaces, so E-7090 is suggested as E 7090",
+)
+def test_close_names_keep_the_spelling_of_the_document(
+    name: str, texts: list[str], guess: str
+) -> None:
+    assert terms.close_names(name, texts) == (guess,)
+
+
+@pytest.mark.parametrize(
+    "reply",
+    ["- **Priya Ramen**", "Priya Ramen.", "1. `Priya Ramen`"],
+)
+@pytest.mark.xfail(
+    strict=True,
+    reason="Bug: a name in bold, in backticks or with a full stop is dropped, so "
+    "the name check is skipped and the question is answered",
+)
+def test_parse_names_reads_names_with_markdown_or_a_full_stop(reply: str) -> None:
+    question = "What education did Priya Ramen do?"
+    assert terms.parse_names(reply, question) == ["Priya Ramen"]
+
+
+def test_unknown_words_treats_question_and_document_the_same_way() -> None:
+    texts = ["HERAMB’S team at Northwind builds heaters."]
+    assert (
+        terms.unknown_words("What do heramb's teams at NORTHWIND build?", texts) == []
+    )
