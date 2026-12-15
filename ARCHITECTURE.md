@@ -105,6 +105,7 @@ smart-doc-assistant/
 │   ├── test_qa.py
 │   ├── test_release.py        # Phase 13 checks that run without Ollama
 │   └── eval_questions.json    # eval set for fixtures/eval_handbook.pdf
+├── .github/workflows/ci.yml   # runs scripts/check.py on pull requests to main
 ├── .streamlit/config.toml
 ├── .env.example
 ├── .gitignore
