@@ -81,6 +81,7 @@ Dark mode: let Streamlit's built-in dark theme handle it. Don't hardcode colors 
 | Name not in the documents | normal assistant message, no sources | "I couldn't find "Industrial Warmer" in the selected documents. Did you mean "Industrial Heaters"?" The "Did you mean" part lists up to three names, as "A", "B" or "C", and is left out when nothing is close. |
 | Library can't be read | `st.error` + "Reset library" button, nothing else on the page | "Your document library can't be read. Reset it to start with an empty library. Your old files are kept in a backup folder inside the data folder." |
 | Stored file missing at re-index | "Failed:" caption in the library | "The original file is missing. Upload it again." |
+| Stored file damaged at re-index | "Failed:" caption in the library | "The original file can't be read. Upload it again." |
 | Embedding model changed | `st.warning` + button | "Your documents were indexed with a different embedding model. Re-index to keep searching." |
 | Upload as confidential | `st.checkbox` under the upload box | "Mark new uploads as confidential". Help: "Only shown after you unlock them with the password." |
 | Tag in the library | `st.toggle` under each ready document | "Confidential" |
