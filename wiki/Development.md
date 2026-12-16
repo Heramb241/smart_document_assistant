@@ -10,7 +10,7 @@ One command runs everything CI runs:
 python scripts/check.py
 ```
 
-It runs `ruff check`, `ruff format --check`, `mypy` and `pytest`, and fails if any of them fails.
+It runs `ruff check`, `ruff format --check`, `mypy` and `pytest`, then prints a summary of each step and the test counts, for example `295 of 295 tests passed, 0 failed, 0 errors, 0 skipped or xfailed`. It fails if any step fails, and also if any test was skipped or marked xfail, so a known bug can't sit in the suite as an expected failure.
 
 | Task | Command |
 |---|---|

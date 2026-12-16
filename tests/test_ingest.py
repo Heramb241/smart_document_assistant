@@ -299,15 +299,9 @@ def test_a_document_marked_missing_can_be_uploaded_again() -> None:
     assert registry.get_document(gone.id) is None
 
 
-# QA pass 3, 2026-12-16. Tests marked xfail show bugs found in that pass. They are
-# strict, so a fix makes them pass and the run fails until the mark is removed.
+# QA pass 3, 2026-12-16.
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="Uploading a file again after Re-index all marked it unreadable leaves "
-    "the old damaged copy in data/uploads with no row pointing at it",
-)
 def test_uploading_a_damaged_document_again_removes_the_old_copy(
     tmp_path: Path,
 ) -> None:
