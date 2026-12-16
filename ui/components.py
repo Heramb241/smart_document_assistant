@@ -97,7 +97,8 @@ def error_message(error: Exception, file_name: str = "This file") -> str:
     if isinstance(error, RegistryUnreadableError):
         return LIBRARY_UNREADABLE
     if isinstance(error, UnlockBlockedError):
-        return f"Too many wrong passwords. Try again in {error.minutes_left} minutes."
+        unit = "minute" if error.minutes_left == 1 else "minutes"
+        return f"Too many wrong passwords. Try again in {error.minutes_left} {unit}."
     logger.exception("Unexpected error", exc_info=error)
     return SOMETHING_WRONG
 

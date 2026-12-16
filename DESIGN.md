@@ -87,7 +87,7 @@ Dark mode: let Streamlit's built-in dark theme handle it. Don't hardcode colors 
 | No password set up | checkbox and toggles disabled, help text | "Set APP_PASSWORD first to tag documents as confidential." |
 | Confidential documents locked | `st.caption` + password field + "Unlock" button in the sidebar | "Confidential documents are locked." If no password is set: "Set APP_PASSWORD to unlock them." |
 | Wrong password | `st.error` in the sidebar | "That password is wrong." |
-| Too many wrong passwords | `st.error` in the sidebar | "Too many wrong passwords. Try again in 15 minutes." |
+| Too many wrong passwords | `st.error` in the sidebar | "Too many wrong passwords. Try again in 15 minutes." ("1 minute" when one is left) |
 | Unlocked | secondary button in the sidebar | "Lock confidential documents", or "Lock and delete confidential documents" when `DELETE_CONFIDENTIAL_ON_END=true` |
 | Locked after idle time | `st.info` in the main area | "Confidential documents were locked after 15 minutes without activity." |
 
