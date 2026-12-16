@@ -1,0 +1,41 @@
+# Start with: docker compose up -d --build
+# Then open http://localhost:8501 on this computer.
+services:
+  app:
+    build: .
+    image: smart-document-assistant
+    # 127.0.0.1 keeps the app on this computer, like server.address = "localhost"
+    # does outside Docker. Other devices on the network can't open it.
+    ports:
+      - "127.0.0.1:8501:8501"
+    # Your .env, if there is one: models, chunk sizes, APP_PASSWORD.
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      # Set in compose, not .env, because "localhost" inside the container is the
+      # container itself. The default reaches Ollama on this computer. To use the
+      # ollama service below, set DOCKER_OLLAMA_URL=http://ollama:11434.
+      OLLAMA_BASE_URL: ${DOCKER_OLLAMA_URL:-http://host.docker.internal:11434}
+      DATA_DIR: /app/data
+    # Docker Desktop has host.docker.internal built in. This line adds it on Linux.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - app-data:/app/data
+    restart: unless-stopped
+
+  # Optional. Runs Ollama in a container too, for a machine without Ollama.
+  # Start with: docker compose --profile ollama up -d --build
+  # Pull models with: docker compose exec ollama ollama pull <model>
+  # No ports are published, so only the app can reach it.
+  ollama:
+    image: ollama/ollama:0.40.22
+    profiles: ["ollama"]
+    volumes:
+      - ollama-models:/root/.ollama
+    restart: unless-stopped
+
+volumes:
+  app-data:
+  ollama-models:
