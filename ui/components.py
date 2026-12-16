@@ -124,7 +124,9 @@ def reset_prompt(error: RegistryUnreadableError) -> None:
 def upload_panel() -> None:
     """File drop zone. Each new file is processed once, with its own status box."""
     files = st.file_uploader(
-        UPLOAD_LABEL, accept_multiple_files=True, help="Up to 50 MB each."
+        UPLOAD_LABEL,
+        accept_multiple_files=True,
+        help=f"Up to {get_settings().max_file_mb} MB each.",
     )
     tag = st.checkbox(
         CONFIDENTIAL_UPLOAD_LABEL,

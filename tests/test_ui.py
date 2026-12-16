@@ -257,3 +257,21 @@ def test_the_last_minute_of_a_lockout_reads_naturally() -> None:
     assert error_message(UnlockBlockedError(1)) == (
         "Too many wrong passwords. Try again in 1 minute."
     )
+
+
+def upload_panel_script() -> None:
+    from ui.components import upload_panel
+
+    upload_panel()
+
+
+def test_upload_help_follows_max_file_mb(
+    fake: FakeEmbeddings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from core.config import get_settings
+
+    monkeypatch.setenv("MAX_FILE_MB", "120")
+    get_settings.cache_clear()
+    app = AppTest.from_function(upload_panel_script, default_timeout=30).run()
+    assert not app.exception
+    assert app.get("file_uploader")[0].proto.help == "Up to 120 MB each."
