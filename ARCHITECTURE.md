@@ -8,15 +8,16 @@
 |---|---|---|
 | Language | Python 3.12+ | Everything in the stack is Python-first |
 | UI | Streamlit | Chat components built in, fastest path to a usable app |
-| RAG orchestration | LangChain (split packages: `langchain`, `langchain-ollama`, `langchain-text-splitters`) | Splitters, retrievers and provider wrappers in one place. `langchain-community` is no longer used: LangChain stopped maintaining it, and it has no FAISS or loader replacement package |
+| RAG orchestration | LangChain (split packages: `langchain-core`, `langchain-ollama`, `langchain-text-splitters`) | Splitters, retrievers and provider wrappers in one place. The `langchain` package itself is not used. `langchain-community` is no longer used either: LangChain stopped maintaining it, and it has no FAISS or loader replacement package |
 | Vector store | FAISS (`faiss-cpu`) through a small wrapper in `core/vectorstore.py` | Fast, local, no server, saves to disk |
 | Arrays | `numpy` | FAISS takes and returns numpy arrays. Already a dependency of `faiss-cpu` |
 | LLM + embeddings | Ollama (local) | Free, and documents stay on the machine |
+| Ollama client | `ollama` | Its `ResponseError` is caught in `core/providers.py` and `core/qa.py`. Already a dependency of `langchain-ollama`, pinned because the code imports it |
 | HTTP client | `httpx` | Ollama health check. Already a dependency of `ollama` |
 | Metadata store | SQLite (stdlib `sqlite3`) | Document registry. Zero setup |
 | PDF parsing | `pypdf` (`PdfReader`) | Pure Python, page numbers included |
 | DOCX parsing | `docx2txt` (`docx2txt.process`) | Simple and light |
-| Config | `python-dotenv` + `pydantic-settings` | Typed settings from `.env` |
+| Config | `python-dotenv` + `pydantic-settings` (and `pydantic`, which the code imports directly) | Typed settings from `.env` |
 | Tests | `pytest` | Standard |
 | Lint/format | `ruff` | One tool for both |
 | Type check | `mypy` | Checks the type hints are correct |

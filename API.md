@@ -47,6 +47,7 @@ process_file(file_name: str, data: bytes, on_progress=None,
     # raises UnsupportedFileError, FileTooLargeError, NoTextError,
     #        ProviderUnavailableError
     # returns existing record if hash already indexed (record.duplicate = True)
+    # a failed record with the same hash is removed first: its vectors, rows and file
     # confidential=True tags a new record, and tags an existing duplicate too
 
 reindex_all(on_progress=None, settings: Settings | None = None) -> int

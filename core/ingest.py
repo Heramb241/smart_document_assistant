@@ -66,7 +66,10 @@ def process_file(
                 duplicate=True,
             )
         if existing:
+            # A failed upload or re-index can leave chunks and a stored file behind.
+            vectorstore.delete_chunks(registry.get_chunk_ids(existing.id))
             registry.delete_document(existing.id)
+            upload_path(existing).unlink(missing_ok=True)
         record = registry.create_document(
             file_name,
             extension,

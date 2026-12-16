@@ -107,7 +107,7 @@ def upload_script() -> None:
 def test_uploads_report_each_file_on_its_own(fake: FakeEmbeddings) -> None:
     app = AppTest.from_function(upload_script, default_timeout=30).run()
     assert not app.exception
-    assert [status.label for status in app.status] == [
+    assert [status.label.replace("\\", "") for status in app.status] == [
         "note.txt is ready",
         "note.txt is already indexed",
         "table.xlsx failed",

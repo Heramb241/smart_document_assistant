@@ -389,8 +389,7 @@ def test_system_prompt_says_a_similar_name_is_not_the_same() -> None:
     assert "A similar name is a different name." in SYSTEM_PROMPT
 
 
-# QA pass 2026-12-15. Tests marked xfail show bugs found in that pass. They are
-# strict, so a fix makes them pass and the run fails until the mark is removed.
+# QA pass 2026-12-15.
 
 
 def test_the_plural_of_a_name_in_the_document_is_answered(chat: FakeChat) -> None:
