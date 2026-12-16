@@ -8,6 +8,10 @@ from pathlib import Path
 import pytest
 import streamlit as st
 from conftest import FakeEmbeddings
+from langchain_core.callbacks import CallbackManagerForLLMRun
+from langchain_core.language_models import BaseChatModel
+from langchain_core.messages import AIMessage, BaseMessage
+from langchain_core.outputs import ChatGeneration, ChatResult
 from streamlit.testing.v1 import AppTest
 from streamlit.testing.v1.element_tree import Checkbox
 
@@ -15,6 +19,7 @@ from core import ingest, providers, qa, registry, vectorstore
 from core.config import Settings, get_settings
 from core.errors import NoTextError, ProviderUnavailableError
 from core.ingest import process_file
+from core.prompts import NAMES_PROMPT, REWRITE_PROMPT
 from core.qa import AnswerStream, ChatTurn, Source
 
 ROOT = Path(__file__).parent.parent
@@ -594,3 +599,71 @@ def test_a_copy_of_an_unlocked_document_says_it_is_already_indexed() -> None:
         unlocked_duplicate_upload_script, default_timeout=30
     ).run()
     assert app.status[0].label == "copy.txt is already indexed"
+
+
+# QA pass 2, 2026-12-15.
+
+
+class ScriptedChat(BaseChatModel):
+    """Answers like Ollama would, chosen by the kind of prompt it gets."""
+
+    names: str = "NONE"
+    answer: str = ""
+
+    @property
+    def _llm_type(self) -> str:
+        return "scripted"
+
+    def _generate(
+        self,
+        messages: list[BaseMessage],
+        stop: list[str] | None = None,
+        run_manager: CallbackManagerForLLMRun | None = None,
+        **kwargs: object,
+    ) -> ChatResult:
+        prompt = messages[-1].text
+        if prompt.startswith(NAMES_PROMPT[:40]):
+            text = self.names
+        elif prompt.startswith(REWRITE_PROMPT[:40]):
+            text = prompt.rsplit("Last question:", 1)[-1].strip()
+        else:
+            text = self.answer
+        return ChatResult(generations=[ChatGeneration(message=AIMessage(text))])
+
+
+@pytest.fixture
+def scripted(monkeypatch: pytest.MonkeyPatch) -> ScriptedChat:
+    """Run the real qa module with a scripted chat model instead of Ollama."""
+    model = ScriptedChat()
+
+    def get_llm(settings: Settings, streaming: bool = True) -> ScriptedChat:
+        return model
+
+    monkeypatch.setattr(qa, "get_llm", get_llm)
+    return model
+
+
+def test_journey_two_documents_answer_name_check_and_not_found(
+    scripted: ScriptedChat,
+) -> None:
+    upload("warranty.txt", b"The warranty for the Industrial Heaters lasts two years.")
+    upload("people.txt", b"Priya Raman leads the support team in Pune.")
+    app = run_app()
+
+    scripted.answer = "The warranty lasts two years [warranty.txt]."
+    app.chat_input[0].set_value("How long does the heater warranty last?").run()
+    assert not app.exception and not app.error
+    answer = app.chat_message[1]
+    assert answer.markdown[0].value.startswith("The warranty lasts two years")
+    sources = answer.expander[0]
+    assert sources.label.startswith("Sources (")
+    assert r"**warranty\.txt**" in [item.value for item in sources.markdown]
+
+    scripted.names = "Priya Ramen"
+    app.chat_input[0].set_value("Which team does Priya Ramen lead?").run()
+    reply = app.chat_message[3]
+    assert reply.markdown[0].value == (
+        'I couldn\'t find "Priya Ramen" in the selected documents. '
+        'Did you mean "Priya Raman"?'
+    )
+    assert not reply.expander  # No sources under a not-found reply.

@@ -280,3 +280,20 @@ def test_needs_reindex_when_the_embedding_model_changes(fake: FakeEmbeddings) ->
     ingest.reindex_all(settings=other)
     assert ingest.needs_reindex()
     assert not ingest.needs_reindex(other)
+
+
+# QA pass 2, 2026-12-15.
+
+
+def test_a_document_marked_missing_can_be_uploaded_again() -> None:
+    gone = upload("sample.txt")
+    ingest.upload_path(gone).unlink()
+    settings = get_settings().model_copy(update={"ollama_embed_model": "second"})
+    ingest.reindex_all(settings=settings)
+
+    again = process_file(
+        "sample.txt", (FIXTURES / "sample.txt").read_bytes(), settings=settings
+    )
+    assert not again.duplicate and again.status == "ready"
+    assert ingest.upload_path(again).exists()
+    assert registry.get_document(gone.id) is None
