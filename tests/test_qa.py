@@ -421,10 +421,12 @@ def test_ollama_down_during_the_name_check_raises_the_design_error(
         answer_question("Where did Priya Ramen study?", [], [record.id])
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="Risk: if Ollama puts a thinking model's <think> block in the answer "
-    "text, the refusal is not recognised and sources are shown under it",
-)
 def test_a_refusal_after_a_thinking_block_is_recognised() -> None:
     assert qa.is_not_found(f"<think>Not in the context.</think>\n\n{NOT_FOUND}")
+    named = 'I couldn\'t find "A" in the selected documents.'
+    assert qa.is_not_found(f"<think>\nNo A here.\n</think>\n{named}")
+
+
+def test_a_refusal_only_inside_the_thinking_block_is_not_a_refusal() -> None:
+    answer = f"<think>Maybe: {NOT_FOUND}</think>\nThe warranty lasts two years."
+    assert not qa.is_not_found(answer)

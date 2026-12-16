@@ -19,6 +19,8 @@ MAX_GUESSES = 3
 # match like "Outside" for "Southwind" isn't shown next to "Northwind".
 GUESS_MARGIN = 0.1
 
+# The reasoning an older Ollama puts in front of a thinking model's reply.
+THINK_BLOCK = re.compile(r"<think>.*?</think>", re.DOTALL)
 # Bullets and numbering at the start of a line of the model's reply.
 LIST_MARKER = re.compile(r"^\s*(?:[-*•]|\d+[.)])\s*")
 # Quotes and markdown around a name, and punctuation after it: "**Priya Ramen.**"
@@ -99,7 +101,7 @@ def parse_names(reply: str, question: str) -> list[str]:
     italics, backticks, a full stop at the end and a thinking block are dropped.
     A name the model made up is ignored.
     """
-    reply = re.sub(r"<think>.*?</think>", "", reply, flags=re.DOTALL)
+    reply = THINK_BLOCK.sub("", reply)
     names: list[str] = []
     for line in reply.splitlines():
         name = NAME_WRAPPING.sub("", LIST_MARKER.sub("", line))
