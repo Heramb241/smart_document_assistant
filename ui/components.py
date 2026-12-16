@@ -488,6 +488,10 @@ def lock_confidential() -> None:
     """Hide confidential documents again, clear the chat and maybe delete them."""
     state.set_unlocked(False)
     state.clear_chat()  # Answers and sources can quote confidential documents.
+    # Their checkboxes vanish while locked, so tick them again on the next unlock.
+    state.forget_documents(
+        [doc.id for doc in registry.list_documents() if doc.confidential]
+    )
     _end_timer().cancel()
     if not get_settings().delete_confidential_on_end:
         return
