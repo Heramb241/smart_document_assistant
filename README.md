@@ -68,8 +68,8 @@ The report also shows how long indexing took and how long each answer took to st
 
 | Check | How | Status |
 |---|---|---|
-| 9/10 answered with the right page | `python -m scripts.run_eval` | Passes: 15/15 (2026-12-14, `qwen3:1.7b` and `nomic-embed-text`; also 15/15 on 2026-12-13 with `qwen2.5:7b` and `bge-m3`) |
-| 9/10 refusals for questions not in the document | `python -m scripts.run_eval` | Passes: 10/10 (same run) |
+| 9/10 answered with the right page | `python -m scripts.run_eval` | Passes: 16/16 (2026-12-15, `qwen3:1.7b` and `nomic-embed-text`). Earlier runs on the smaller set of 15: 15/15 on 2026-12-14 with the same models, and 15/15 on 2026-12-13 with `qwen2.5:7b` and `bge-m3` |
+| 9/10 refusals for questions not in the document | `python -m scripts.run_eval` | Passes: 13/13 (same run). Earlier runs on the smaller set of 10: 10/10 |
 | No crashes on 10 sample files across the four types | `tests/test_release.py` | Passes |
 | No document text or prompts in the logs | `tests/test_release.py` | Passes |
 | Indexing and first-token timing (PRD section 6) | Eval report, plus a 100-page PDF by hand | Passes the new targets (under 90 s to index, under 30 s to the first token): 71.5 s and 20 to 26 s on 2026-12-14. See PRD section 6 |
