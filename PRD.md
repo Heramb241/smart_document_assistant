@@ -124,7 +124,7 @@ Details in DATABASE.md.
 - Tables and images understanding
 - Hybrid search (BM25 + vector), rerankers
 - Cloud LLM providers such as OpenAI
-- Docker/cloud deployment
+- Cloud deployment (running locally in Docker is supported, see README)
 
 ## 13. Success criteria
 

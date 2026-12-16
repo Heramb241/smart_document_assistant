@@ -22,6 +22,24 @@ On macOS or Linux, use `source .venv/bin/activate` and `cp .env.example .env`.
 
 Then pull a chat model and an embedding model with `ollama pull <model>`, and set `OLLAMA_CHAT_MODEL` and `OLLAMA_EMBED_MODEL` in `.env`.
 
+## Run with Docker
+
+Needs [Docker Desktop](https://www.docker.com/products/docker-desktop/) (or Docker Engine with Compose on Linux). It follows [Streamlit's Docker guide](https://docs.streamlit.io/deploy/tutorials/docker). From the project folder:
+
+```powershell
+Copy-Item .env.example .env   # then set OLLAMA_CHAT_MODEL and OLLAMA_EMBED_MODEL
+docker compose up -d --build
+```
+
+Open http://localhost:8501. Stop it with `docker compose down`.
+
+- **Only this computer.** `compose.yaml` publishes the port on `127.0.0.1`, so other devices on the network still can't open the app. Inside the container Streamlit listens on `0.0.0.0`, because Docker can't forward the port otherwise. The `allowedHosts` list in `.streamlit/config.toml` still applies, so open the app as `localhost` or `127.0.0.1`.
+- **Ollama on this computer.** The container reaches it at `http://host.docker.internal:11434`, set in `compose.yaml`. `OLLAMA_BASE_URL` in `.env` is ignored in Docker, because `localhost` inside the container is the container. This works with Docker Desktop on Windows and macOS as it is. On Linux, Ollama only listens on 127.0.0.1 by default, so the container can't reach it. Use the Ollama container below instead.
+- **Ollama in a container too.** Add `DOCKER_OLLAMA_URL=http://ollama:11434` to `.env`, then run `docker compose --profile ollama up -d --build` and pull the models with `docker compose exec ollama ollama pull <model>`. The models are stored in the `ollama-models` volume. Ollama's port is not published, so only the app can reach it.
+- **Your documents** are stored in the `app-data` volume, not in `data/`. They stay when you stop or rebuild the container. `docker compose down -v` deletes them.
+- **Password.** `.streamlit/secrets.toml` and `.env` are kept out of the image (`.dockerignore`). In Docker, put `APP_PASSWORD` in `.env`, which compose passes in when the container starts.
+- **After a code change,** run `docker compose up -d --build` again.
+
 ## Changing models
 
 Pull any model first, for example `ollama pull qwen3:1.7b` for chat and `ollama pull nomic-embed-text` for embeddings. These two meet the targets in PRD section 6 on a 16 GB laptop. Bigger models such as `qwen2.5:7b` need more free memory and answer much more slowly. `ollama list` shows what you have.
