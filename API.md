@@ -36,6 +36,7 @@ SUPPORTED_EXTENSIONS = {".pdf", ".docx", ".txt", ".md"}
 load_file(path: Path) -> list[Document]   # raises UnsupportedFileError, NoTextError
     # PDF: one Document per page, metadata {"page": 1...}. Others: one Document, {"page": None}
     # damaged and password-protected files also raise NoTextError
+    # so does a DOCX whose text parts unpack to more than MAX_DOCX_TEXT_BYTES (100 MB)
 ```
 
 ### `core/ingest.py`

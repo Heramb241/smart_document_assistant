@@ -1,9 +1,10 @@
 """File type to loader mapping and text extraction."""
 
 import codecs
+import re
 from pathlib import Path
 from xml.etree.ElementTree import ParseError
-from zipfile import BadZipFile
+from zipfile import BadZipFile, ZipFile
 
 import docx2txt
 from langchain_core.documents import Document
@@ -17,6 +18,12 @@ SUPPORTED_EXTENSIONS = {".pdf", ".docx", ".txt", ".md"}
 # Broken files, plus PDFs that need a password or an encryption package.
 # KeyError is a zip without a Word document inside.
 _UNREADABLE = (PyPdfError, DependencyError, BadZipFile, KeyError, ParseError)
+
+# docx2txt unpacks these parts into memory. A small file can unpack to gigabytes and
+# crash the app, so the sizes the zip declares are checked first. Python's zipfile
+# never unpacks past the declared size.
+DOCX_TEXT_PARTS = re.compile(r"word/(document|header\d*|footer\d*)\.xml")
+MAX_DOCX_TEXT_BYTES = 100 * 1024 * 1024
 
 
 def load_file(path: Path) -> list[Document]:
@@ -51,11 +58,24 @@ def _extract(path: Path, extension: str) -> list[Document]:
             for number, page in enumerate(PdfReader(path).pages, start=1)
         ]
     if extension == ".docx":
+        _check_docx_size(path)
         text: str = docx2txt.process(str(path))
     else:
         # The splitter looks for \n\n, so Windows line endings would hide paragraphs.
         text = _decode(path.read_bytes()).replace("\r\n", "\n")
     return [Document(page_content=text, metadata={"page": None})]
+
+
+def _check_docx_size(path: Path) -> None:
+    """Refuse a DOCX whose text parts unpack to more than MAX_DOCX_TEXT_BYTES."""
+    with ZipFile(path) as docx:
+        unpacked = sum(
+            info.file_size
+            for info in docx.infolist()
+            if DOCX_TEXT_PARTS.fullmatch(info.filename)
+        )
+    if unpacked > MAX_DOCX_TEXT_BYTES:
+        raise BadZipFile("The text parts are too large to unpack")
 
 
 def _decode(data: bytes) -> str:

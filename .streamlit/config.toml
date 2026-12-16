@@ -11,5 +11,17 @@ textColor = "#1F2328"
 [server]
 # Only this computer can open the app. Other devices on the network can't.
 address = "localhost"
+# Only accept these names in the Host header. Stops a web page from reaching the
+# app through DNS rebinding (its own name pointed at 127.0.0.1).
+allowedHosts = ["localhost", "127.0.0.1", "::1"]
 # Keep in step with MAX_FILE_MB in .env.
 maxUploadSize = 50
+
+[client]
+# Errors in the browser show a short notice, never a traceback. Details go to the
+# terminal log.
+showErrorDetails = "none"
+
+[browser]
+# Don't send usage statistics to Streamlit. The app should work fully offline.
+gatherUsageStats = false

@@ -1,6 +1,7 @@
 """Release checks from Phase 13 that run without Ollama."""
 
 import logging
+import tomllib
 import zipfile
 from io import BytesIO
 from pathlib import Path
@@ -18,6 +19,7 @@ from scripts import run_eval
 from scripts.run_eval import is_correct, is_refusal, load_cases
 
 FIXTURES = Path(__file__).parent / "fixtures"
+STREAMLIT_CONFIG = Path(__file__).parent.parent / ".streamlit" / "config.toml"
 
 
 def test_eval_set_matches_the_document() -> None:
@@ -151,3 +153,20 @@ def test_eval_script_scores_a_run(
     )
     assert f"Refused questions not in the document: {refused}/{refused}" in report
     assert "Target 90% on both: met" in report
+
+
+def test_server_only_serves_this_computer() -> None:
+    config = tomllib.loads(STREAMLIT_CONFIG.read_text(encoding="utf-8"))
+    server = config["server"]
+    assert server["address"] == "localhost"
+    # Without this list a web page could reach the app by pointing its own name at
+    # 127.0.0.1 (DNS rebinding), and read or delete documents.
+    assert set(server["allowedHosts"]) == {"localhost", "127.0.0.1", "::1"}
+    assert server.get("enableXsrfProtection", True) is True
+    assert server.get("enableCORS", True) is True
+
+
+def test_browser_shows_no_tracebacks_and_sends_no_usage_stats() -> None:
+    config = tomllib.loads(STREAMLIT_CONFIG.read_text(encoding="utf-8"))
+    assert config["client"]["showErrorDetails"] == "none"
+    assert config["browser"]["gatherUsageStats"] is False
