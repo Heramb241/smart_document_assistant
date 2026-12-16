@@ -13,7 +13,7 @@ Settings come from the `.env` file in the project folder. `.env.example` has eve
 | `TEMPERATURE` | `0.1` | Kept low so answers stick to the facts |
 | `MAX_FILE_MB` | `50` | Largest file you can upload |
 | `DATA_DIR` | `./data` | Where the library, index and uploaded files are kept |
-| `APP_PASSWORD` | none | Unlocks confidential documents. Nothing can be tagged confidential until it's set. Better kept in `.streamlit/secrets.toml` |
+| `APP_PASSWORD` | none | Unlocks confidential documents. Nothing can be tagged confidential until it's set. Only spaces counts as not set. Better kept in `.streamlit/secrets.toml` |
 | `UNLOCK_MAX_TRIES` | `5` | Wrong passwords in a row before unlocking is blocked |
 | `UNLOCK_LOCKOUT_MINUTES` | `15` | How long unlocking stays blocked |
 | `IDLE_LOCK_MINUTES` | `15` | Minutes without activity before confidential documents lock again |
