@@ -140,7 +140,7 @@ def mark_failed(doc_id: str, message: str) -> None:
 
 
 def mark_file_missing(doc_id: str, message: str) -> None:
-    """Move a document from "ready" to "failed" because its stored file is gone."""
+    """Move a document from "ready" to "failed": its file is gone or unreadable."""
     with _connect() as conn:
         updated = conn.execute(
             "UPDATE documents SET status = 'failed', error_message = ?"

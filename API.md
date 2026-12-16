@@ -49,9 +49,10 @@ process_file(file_name: str, data: bytes, on_progress=None,
     # confidential=True tags a new record, and tags an existing duplicate too
 
 reindex_all(on_progress=None, settings: Settings | None = None) -> int
-    # number of docs re-indexed. A ready doc whose stored file is gone is skipped,
-    # its vectors removed and it is marked failed with
-    # "The original file is missing. Upload it again."
+    # number of docs re-indexed. A ready doc whose stored file is gone or can't be
+    # read (NoTextError) is skipped, its vectors removed and it is marked failed with
+    # "The original file is missing. Upload it again." or
+    # "The original file can't be read. Upload it again."
 
 needs_reindex(settings: Settings | None = None) -> bool
     # True if there are ready documents and the index is missing or was built
@@ -79,7 +80,8 @@ mark_ready(doc_id, chunk_count, page_count) -> None
 mark_failed(doc_id, message: str) -> None
     # both raise ValueError unless the status is "processing"
 mark_file_missing(doc_id, message: str) -> None
-    # "ready" -> "failed" during a re-index; raises ValueError unless "ready"
+    # "ready" -> "failed" during a re-index when the stored file is missing or
+    # can't be read; raises ValueError unless "ready"
 add_chunks(doc_id, chunk_rows) -> None             # rows: (chunk id, chunk index, page)
 replace_chunks(doc_id, chunk_rows, embed_model) -> None    # after a re-index
 get_chunk_ids(doc_id) -> list[str]
