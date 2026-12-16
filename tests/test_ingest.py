@@ -240,6 +240,23 @@ def test_reindex_skips_a_document_whose_file_is_missing() -> None:
     assert {document.metadata["doc_id"] for document in found} == {kept.id}
 
 
+def test_reindex_skips_a_document_whose_file_is_damaged() -> None:
+    broken, kept = upload("sample.pdf"), upload("sample.txt")
+    ingest.upload_path(broken).write_bytes(b"not a pdf any more")
+    settings = get_settings().model_copy(update={"ollama_embed_model": "second"})
+
+    assert ingest.reindex_all(settings=settings) == 1
+    failed = registry.get_document(broken.id)
+    assert failed is not None and failed.status == "failed"
+    assert failed.error_message == "The original file can't be read. Upload it again."
+    saved = registry.get_document(kept.id)
+    assert saved is not None and saved.embed_model == "ollama:second"
+    assert not ingest.needs_reindex(settings)
+    every_id = [broken.id, kept.id]
+    found = vectorstore.get_retriever(every_id, 10, settings).invoke("anything")
+    assert {document.metadata["doc_id"] for document in found} == {kept.id}
+
+
 def test_reindex_with_every_file_missing_removes_the_old_index() -> None:
     record = upload("sample.txt")
     ingest.upload_path(record).unlink()

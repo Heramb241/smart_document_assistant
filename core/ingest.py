@@ -33,6 +33,7 @@ ProgressCallback = Callable[[str, float], None]
 write_lock = Lock()
 
 FILE_MISSING = "The original file is missing. Upload it again."
+FILE_UNREADABLE = "The original file can't be read. Upload it again."
 
 
 def process_file(
@@ -93,21 +94,26 @@ def reindex_all(
     """Rebuild the index from the stored files. Return the number of documents.
 
     The old index stays in use until the new one is complete. A document whose
-    stored file is gone is skipped and marked failed, and the rest are re-indexed.
+    stored file is gone or can't be read is skipped and marked failed, and the
+    rest are re-indexed.
     """
     settings = settings or get_settings()
     report = on_progress or _ignore_progress
     with write_lock:
         records = [doc for doc in registry.list_documents() if doc.status == "ready"]
         chunks_by_doc: dict[str, list[Document]] = {}
-        missing: list[str] = []
+        skipped: dict[str, str] = {}
         for number, record in enumerate(records):
             report("Reading", number / len(records))
             try:
                 pages = load_file(upload_path(record))
             except FileNotFoundError:
                 logger.warning("Document %s has no stored file", record.id)
-                missing.append(record.id)
+                skipped[record.id] = FILE_MISSING
+                continue
+            except NoTextError:
+                logger.warning("Document %s has an unreadable stored file", record.id)
+                skipped[record.id] = FILE_UNREADABLE
                 continue
             chunks_by_doc[record.id] = _split(record, pages, settings)
         vectorstore.add_chunks(
@@ -121,9 +127,9 @@ def reindex_all(
             registry.replace_chunks(
                 doc_id, _chunk_rows(doc_id, chunks), embed_model_id(settings)
             )
-        for doc_id in missing:
+        for doc_id, message in skipped.items():
             vectorstore.delete_chunks(registry.get_chunk_ids(doc_id))
-            registry.mark_file_missing(doc_id, FILE_MISSING)
+            registry.mark_file_missing(doc_id, message)
     report("Done", 1.0)
     return len(chunks_by_doc)
 
