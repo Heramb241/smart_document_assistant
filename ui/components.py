@@ -150,7 +150,8 @@ def _tag_help() -> str:
 
 
 def _process_upload(name: str, data: bytes, tag: bool = False) -> None:
-    with st.status(f"Processing {name}…") as status:
+    label = _escape(name)
+    with st.status(f"Processing {label}…") as status:
 
         def report(step: str, fraction: float) -> None:
             if fraction == 0.0 or step == "Done":
@@ -161,16 +162,16 @@ def _process_upload(name: str, data: bytes, tag: bool = False) -> None:
                 name, data, report, state.settings_override(), confidential=tag
             )
         except Exception as error:
-            status.update(label=f"{name} failed", state="error", expanded=True)
+            status.update(label=f"{label} failed", state="error", expanded=True)
             show_error(error, name)
             return
     # A copy of a locked confidential document must not reveal that it exists.
     if record.duplicate and confidential.visible_documents(
         [record], state.is_unlocked()
     ):
-        status.update(label=f"{name} is already indexed", state="complete")
+        status.update(label=f"{label} is already indexed", state="complete")
     else:
-        status.update(label=f"{name} is ready", state="complete")
+        status.update(label=f"{label} is ready", state="complete")
 
 
 def doc_list(documents: list[DocumentRecord]) -> None:
@@ -193,10 +194,12 @@ def _doc_row(doc: DocumentRecord, selected: bool) -> bool:
     left, right = st.columns([3, 2], vertical_alignment="center")
     with left:
         if doc.status == "ready":
-            ticked = st.checkbox(doc.file_name, value=selected, key=f"select-{doc.id}")
+            ticked = st.checkbox(
+                _escape(doc.file_name), value=selected, key=f"select-{doc.id}"
+            )
         else:
             ticked = False
-            st.markdown(doc.file_name)
+            st.markdown(_escape(doc.file_name))
         st.caption(_doc_details(doc))
         if doc.status == "ready":
             _tag_toggle(doc)
@@ -223,6 +226,10 @@ def _tag_toggle(doc: DocumentRecord) -> None:
     except Exception as error:
         show_error(error, doc.file_name)
         return
+    if tagged and not state.is_unlocked():
+        # The document leaves the screen now, so answers that quote it must too.
+        state.clear_chat()
+        state.forget_documents([doc.id])
     st.rerun()
 
 
@@ -231,14 +238,19 @@ def _doc_details(doc: DocumentRecord) -> str:
         return f"Failed: {doc.error_message or SOMETHING_WRONG}"
     if doc.status == "processing":
         return "Processing…"
-    parts = [f"{doc.chunk_count} chunks", doc.created_at[:10]]
+    parts = [_count(doc.chunk_count, "chunk"), doc.created_at[:10]]
     if doc.page_count is not None:
-        parts.insert(0, f"{doc.page_count} pages")
+        parts.insert(0, _count(doc.page_count, "page"))
     return " · ".join(parts)
 
 
+def _count(number: int, noun: str) -> str:
+    """Return "1 page" or "3 pages"."""
+    return f"{number} {noun}" if number == 1 else f"{number} {noun}s"
+
+
 def _confirm_delete(doc: DocumentRecord) -> None:
-    st.warning(f"Delete {doc.file_name}?")
+    st.warning(f"Delete {_escape(doc.file_name)}?")
     yes, cancel = st.columns(2)
     if yes.button("Yes", key=f"confirm-{doc.id}", type="primary"):
         try:
@@ -284,6 +296,8 @@ def source_list(sources: list[Source]) -> None:
 
 def ask(question: str) -> None:
     """Answer a question about the ticked documents and add it to the chat."""
+    if not question.strip():
+        return
     doc_ids = state.selected_doc_ids()
     if not doc_ids:
         st.warning(NO_SELECTION)

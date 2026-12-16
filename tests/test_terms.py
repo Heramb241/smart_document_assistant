@@ -89,8 +89,7 @@ def test_close_names_drop_weak_guesses_and_phrases_across_lines() -> None:
     assert terms.close_names("Southwind", texts) == ("Northwind",)
 
 
-# QA pass 2026-12-15. Tests marked xfail show bugs found in that pass. They are
-# strict, so a fix makes them pass and the run fails until the mark is removed.
+# QA pass 2026-12-15.
 
 
 @pytest.mark.parametrize(

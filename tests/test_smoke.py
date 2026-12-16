@@ -1,5 +1,6 @@
 """Smoke tests: the app renders, and core stays free of Streamlit."""
 
+import re
 import subprocess
 import sys
 import time
@@ -96,6 +97,11 @@ def test_core_imports_without_streamlit() -> None:
     subprocess.run([sys.executable, "-c", code], cwd=ROOT, check=True)
 
 
+def shown(markdown: str) -> str:
+    """The text a user sees for a label written with escaped markdown."""
+    return re.sub(r"\\(.)", r"\1", markdown)
+
+
 def doc_boxes(app: AppTest) -> list[Checkbox]:
     """The library's tick boxes, without the upload panel's confidential box."""
     return [box for box in app.sidebar.checkbox if str(box.key).startswith("select-")]
@@ -110,13 +116,13 @@ def test_library_ticks_documents_and_shows_details() -> None:
     first = upload("note.txt", b"hello")
     app = run_app()
     [box] = doc_boxes(app)
-    assert (box.label, box.value) == ("note.txt", True)
-    assert app.sidebar.caption[0].value.startswith("1 chunks · 20")
+    assert (shown(box.label), box.value) == ("note.txt", True)
+    assert app.sidebar.caption[0].value.startswith("1 chunk · 20")
 
     box.uncheck().run()
     upload("other.md", b"more")
     app.run()
-    ticks = {box.label: box.value for box in doc_boxes(app)}
+    ticks = {shown(box.label): box.value for box in doc_boxes(app)}
     assert ticks == {"note.txt": False, "other.md": True}
     assert registry.get_document(first) is not None
 
@@ -125,7 +131,7 @@ def test_delete_asks_first() -> None:
     doc_id = upload("note.txt", b"hello")
     app = run_app()
     app.sidebar.button(key=f"delete-{doc_id}").click().run()
-    assert app.sidebar.warning[0].value == "Delete note.txt?"
+    assert shown(app.sidebar.warning[0].value) == "Delete note.txt?"
 
     app.sidebar.button(key=f"cancel-{doc_id}").click().run()
     assert not app.sidebar.warning
@@ -287,7 +293,7 @@ def upload_secret(name: str = "secret.txt", data: bytes = b"top secret") -> str:
 
 
 def doc_names(app: AppTest) -> set[str]:
-    return {box.label for box in doc_boxes(app)}
+    return {shown(box.label) for box in doc_boxes(app)}
 
 
 def unlock(app: AppTest, typed: str = PASSWORD) -> AppTest:
@@ -370,7 +376,7 @@ def test_unlocking_again_ticks_confidential_documents_again() -> None:
     [lock] = [b for b in app.sidebar.button if b.label.startswith("Lock")]
     lock.click().run()
     unlock(app)
-    assert {box.label: box.value for box in doc_boxes(app)} == {
+    assert {shown(box.label): box.value for box in doc_boxes(app)} == {
         "note.txt": True,
         "secret.txt": True,
     }
@@ -386,7 +392,7 @@ def test_unlocking_after_idle_lock_ticks_confidential_documents(
     clock.now += 15 * 60 + 1
     app.run()
     unlock(app)
-    assert {box.label: box.value for box in doc_boxes(app)} == {
+    assert {shown(box.label): box.value for box in doc_boxes(app)} == {
         "note.txt": True,
         "secret.txt": True,
     }
@@ -444,8 +450,7 @@ def test_confidential_documents_left_from_before_are_deleted_at_start(
     assert registry.get_document(secret) is None
 
 
-# QA pass 2026-12-15. Tests marked xfail show bugs found in that pass. They are
-# strict, so a fix makes them pass and the run fails until the mark is removed.
+# QA pass 2026-12-15.
 
 
 def all_parts_gone(doc_id: str, path: Path) -> bool:
@@ -561,7 +566,7 @@ def test_ollama_failing_during_upload_shows_the_copy_and_a_failed_row(
     fake.fail_after = 0
     app = AppTest.from_function(failing_upload_script, default_timeout=30).run()
     assert not app.exception
-    assert app.status[0].label == "note.txt failed"
+    assert shown(app.status[0].label) == "note.txt failed"
     message = "Ollama took too long to answer. Try again or use a smaller model."
     assert app.error[0].value == message
     library = run_app()
@@ -581,7 +586,7 @@ def duplicate_upload_script() -> None:
 def test_a_copy_of_a_locked_document_does_not_reveal_it() -> None:
     upload_secret()
     app = AppTest.from_function(duplicate_upload_script, default_timeout=30).run()
-    assert app.status[0].label == "copy.txt is ready"
+    assert shown(app.status[0].label) == "copy.txt is ready"
 
 
 def unlocked_duplicate_upload_script() -> None:
@@ -599,7 +604,7 @@ def test_a_copy_of_an_unlocked_document_says_it_is_already_indexed() -> None:
     app = AppTest.from_function(
         unlocked_duplicate_upload_script, default_timeout=30
     ).run()
-    assert app.status[0].label == "copy.txt is already indexed"
+    assert shown(app.status[0].label) == "copy.txt is already indexed"
 
 
 # QA pass 2, 2026-12-15.
@@ -670,8 +675,7 @@ def test_journey_two_documents_answer_name_check_and_not_found(
     assert not reply.expander  # No sources under a not-found reply.
 
 
-# QA pass 3, 2026-12-16. Tests marked xfail show bugs found in that pass. They are
-# strict, so a fix makes them pass and the run fails until the mark is removed.
+# QA pass 3, 2026-12-16.
 
 
 def test_a_temperature_above_one_from_env_still_shows_the_settings(
@@ -685,11 +689,6 @@ def test_a_temperature_above_one_from_env_still_shows_the_settings(
     assert app.session_state["settings_override"] is None
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="Tagging a document confidential while locked hides it from the library "
-    "but leaves answers and sources quoting it in the chat",
-)
 @pytest.mark.usefixtures("password")
 def test_tagging_a_document_while_locked_clears_answers_that_quote_it(
     answers: FakeAnswers,
@@ -705,11 +704,6 @@ def test_tagging_a_document_while_locked_clears_answers_that_quote_it(
     assert not app.chat_message
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="Tagging a document while locked keeps its answers in the history that "
-    "is sent with the next question",
-)
 @pytest.mark.usefixtures("password")
 def test_tagging_a_document_while_locked_drops_it_from_the_history(
     answers: FakeAnswers,
@@ -723,11 +717,6 @@ def test_tagging_a_document_while_locked_drops_it_from_the_history(
     assert answers.calls[1][1] == 0
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="A question of only spaces shows an empty bubble and 'Something went "
-    "wrong', and logs a traceback",
-)
 def test_a_question_of_only_spaces_is_ignored() -> None:
     upload("note.txt", b"hello")
     app = run_app()
@@ -736,9 +725,6 @@ def test_a_question_of_only_spaces_is_ignored() -> None:
     assert not app.error
 
 
-@pytest.mark.xfail(
-    strict=True, reason='The library says "1 chunks" for a document with one chunk'
-)
 def test_one_chunk_reads_naturally() -> None:
     upload("note.txt", b"hello")
     app = run_app()
@@ -746,11 +732,6 @@ def test_one_chunk_reads_naturally() -> None:
     assert details[0].startswith("1 chunk · ")
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="File names are drawn as markdown, so __draft__ shows bold and [v2](x) "
-    "becomes a link",
-)
 def test_file_names_are_shown_as_written() -> None:
     name = "Price __draft__ [v2](x).txt"
     upload(name, b"The price went up.")
