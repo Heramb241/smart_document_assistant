@@ -185,6 +185,7 @@ name_not_found(missing: MissingTerm) -> str
 
 is_not_found(answer: str) -> bool
     # True if the answer is a not-found reply, plain or naming a name.
+    # A <think> block in front (Ollama before 0.9) is ignored.
     # The UI shows no sources then.
 ```
 Raises: `ValueError` (empty question / no doc_ids), `EmbeddingMismatchError`, provider errors.

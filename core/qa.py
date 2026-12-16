@@ -113,10 +113,12 @@ def name_not_found(missing: terms.MissingTerm) -> str:
 def is_not_found(answer: str) -> bool:
     """Return True if the answer is a not-found reply, plain or naming a name.
 
-    Ignores case, surrounding quotes and the apostrophe style the model used.
+    Ignores case, surrounding quotes, the apostrophe style the model used and a
+    <think> block in front, which Ollama before 0.9 put in the answer text.
     """
 
     def normal(text: str) -> str:
+        text = terms.THINK_BLOCK.sub("", text)
         return text.replace("\u2019", "'").strip().strip("\"'").lower()
 
     text = normal(answer)
