@@ -1,5 +1,6 @@
 - [Home](Home.md)
 - [Getting started](Getting-started.md)
+- [Running with Docker](Running-with-Docker.md)
 - [Using the app](Using-the-app.md)
 - [Configuration](Configuration.md)
 - [How it works](How-it-works.md)

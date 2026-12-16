@@ -13,6 +13,7 @@ Upload, chat with sources, and the settings panel all work. On the 12-page eval 
 ## Pages
 
 - [Getting started](Getting-started.md): install the app, pull models, ask a first question.
+- [Running with Docker](Running-with-Docker.md): run the app in a container, with Ollama on your computer or in Docker.
 - [Using the app](Using-the-app.md): uploading, picking documents, reading sources, settings, deleting.
 - [Configuration](Configuration.md): every setting in `.env` and what it changes.
 - [How it works](How-it-works.md): what happens when you upload a file and when you ask a question.

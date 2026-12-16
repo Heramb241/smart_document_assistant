@@ -4,7 +4,7 @@ Settings come from the `.env` file in the project folder. `.env.example` has eve
 
 | Variable | Default | What it does |
 |---|---|---|
-| `OLLAMA_BASE_URL` | `http://localhost:11434` | Where Ollama is running |
+| `OLLAMA_BASE_URL` | `http://localhost:11434` | Where Ollama is running. Not used in Docker, see below |
 | `OLLAMA_CHAT_MODEL` | none | The model that writes answers. Required |
 | `OLLAMA_EMBED_MODEL` | none | The model that embeds text for search. Required |
 | `CHUNK_SIZE` | `1000` | Characters per chunk when a document is split |
@@ -46,6 +46,8 @@ The settings panel in the sidebar changes the models, top-k and temperature for 
 ## Privacy
 
 `.streamlit/config.toml` sets `server.address = "localhost"`, so the app only opens on this computer. Other devices on your network can't reach it.
+
+In Docker, `compose.yaml` sets `OLLAMA_BASE_URL` and `DATA_DIR` itself and publishes the app on `127.0.0.1` only. `APP_PASSWORD` has to go in `.env`, because `.streamlit/secrets.toml` isn't copied into the container. See [Running with Docker](Running-with-Docker.md).
 
 Nothing leaves your machine as long as `OLLAMA_BASE_URL` points to this computer and you use local models. If you point it at Ollama on another machine, your document text and questions go to that machine.
 
