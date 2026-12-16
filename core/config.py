@@ -36,7 +36,10 @@ class Settings(BaseSettings):
     @field_validator("app_password", mode="before")
     @classmethod
     def _blank_password_is_none(cls, value: object) -> object:
-        return None if value == "" else value
+        # Only spaces is a slip in .env, not a password anyone chose.
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
 
     @model_validator(mode="after")
     def _overlap_below_chunk_size(self) -> Self:
