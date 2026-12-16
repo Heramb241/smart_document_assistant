@@ -112,6 +112,9 @@ smart-doc-assistant/
 │   └── eval_questions.json    # eval set for fixtures/eval_handbook.pdf
 ├── .github/workflows/ci.yml   # runs scripts/check.py on pull requests to main
 ├── .streamlit/config.toml
+├── Dockerfile                 # app image, see section 14
+├── compose.yaml               # runs the image on 127.0.0.1:8501, optional Ollama service
+├── .dockerignore              # keeps .env, secrets and data/ out of the image
 ├── .env.example
 ├── .gitignore
 ├── pyproject.toml             # ruff, mypy and pytest settings
@@ -214,7 +217,8 @@ DELETE_CONFIDENTIAL_ON_END=false
 ## 14. Deployment
 
 - **MVP:** run locally with `streamlit run app.py`.
-- **Later:** Docker image with a mounted `data/` volume.
+- **Docker:** `Dockerfile` and `compose.yaml`, based on Streamlit's Docker guide. The image runs as a non-root user and holds no secrets or documents (`.dockerignore` leaves out `.env`, `.streamlit/secrets.toml` and `data/`). `DATA_DIR` is `/app/data`, a named volume (`app-data`). Streamlit listens on `0.0.0.0` inside the container, and compose publishes port 8501 on `127.0.0.1` only, so the app still can't be opened from other devices. `server.allowedHosts` is unchanged. `OLLAMA_BASE_URL` is set in compose: `http://host.docker.internal:11434` for Ollama on the host, or `http://ollama:11434` for the optional `ollama` service (compose profile `ollama`, port not published). See README "Run with Docker".
+- **Later:** cloud hosting. Needs a login for the whole app and HTTPS first (PRD section 8).
 
 ## 15. MVP vs future
 
