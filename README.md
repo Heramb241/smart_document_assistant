@@ -50,7 +50,7 @@ Tag a document as confidential and it stays hidden until you enter a password. U
 
 After 5 wrong passwords in a row, unlocking is blocked for 15 minutes. After 15 minutes without activity, confidential documents lock again and the chat is cleared. Set `DELETE_CONFIDENTIAL_ON_END=true` to delete confidential documents (file, search index entries and database row) when they lock, when nobody has used them for 15 minutes, and when the app starts. The numbers can be changed in `.env` (see `.env.example`).
 
-The app only listens on this computer (`server.address = "localhost"` in `.streamlit/config.toml`), so other devices on your network can't open it. Locked documents are hidden in the app but still stored as plain files in `data/`, so turn on drive encryption such as BitLocker if the laptop could be lost.
+The app only listens on this computer (`server.address = "localhost"` in `.streamlit/config.toml`), so other devices on your network can't open it. It also only answers to the names `localhost`, `127.0.0.1` and `::1`, so a web page you visit can't reach it by pointing its own domain at your computer. Locked documents are hidden in the app but still stored as plain files in `data/`, so turn on drive encryption such as BitLocker if the laptop could be lost.
 
 **Privacy:** documents and questions stay on your machine, as long as you use local Ollama models and `OLLAMA_BASE_URL` points to this machine.
 

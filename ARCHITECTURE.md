@@ -133,7 +133,7 @@ smart-doc-assistant/
 
 ## 6. Authentication / authorization
 
-- **Always:** `.streamlit/config.toml` sets `server.address = "localhost"`, so other devices on the network can't open the app.
+- **Always:** `.streamlit/config.toml` sets `server.address = "localhost"`, so other devices on the network can't open the app. `server.allowedHosts` only accepts `localhost`, `127.0.0.1` and `::1` in the Host header, so a web page can't reach the app by pointing its own domain at 127.0.0.1 (DNS rebinding).
 - **Confidential documents:** the user can tag a document confidential at upload or later with a toggle in the library. Tagging needs `APP_PASSWORD`, read from `.streamlit/secrets.toml` or the environment through `core/config.py` (`app.py` calls `st.secrets.load_if_toml_exists()` first, which puts root-level secrets into the environment).
   - Tagged documents are hidden from the library, search, chat and sources until the user enters the password. The check uses `hmac.compare_digest` and the unlock is kept in session state.
   - After `UNLOCK_MAX_TRIES` (5) wrong passwords in a row, unlocking is blocked for `UNLOCK_LOCKOUT_MINUTES` (15). The count is shared by all browser sessions of the app process, so a new tab doesn't reset it.
@@ -199,6 +199,8 @@ DELETE_CONFIDENTIAL_ON_END=false
 - Secrets only in `.env` (local) or `st.secrets` (cloud). `.env` and `data/` in `.gitignore`.
 - The index is stored as `index.faiss` plus `chunks.json`, so loading it runs no pickle. An index from before that change (`index.pkl`) is read once with an unpickler that allows only LangChain `Document` objects, then rewritten in the new format. **Only load indexes the app created itself, from `DATA_DIR`. Never load an index file from an upload or URL.**
 - Validate file extension and size before saving. Sanitize file names (use `doc_id` on disk, keep original name only as metadata).
+- A DOCX whose text parts would unpack to more than 100 MB is refused before it is read (`MAX_DOCX_TEXT_BYTES` in `core/loaders.py`), so a small zip bomb can't use up the memory and stop the app.
+- `.streamlit/config.toml` sets `client.showErrorDetails = "none"`, so an unexpected error never shows a traceback in the browser (it is still logged in the terminal), and `browser.gatherUsageStats = false`, so the page sends no usage statistics to Streamlit.
 - Uploaded content goes into prompts. Treat document text as data: the system prompt tells the model to ignore instructions inside documents.
 - Answers are shown as markdown, but link and image syntax is escaped, and an invisible word joiner (U+2060) breaks bare web and email addresses so Streamlit doesn't turn them into links (`safe_answer` in `ui/components.py`). Source snippets get the same treatment. A copied address contains that invisible character. A planted instruction could otherwise make the model write an image that loads from another site, or a link that carries document text in its address.
 
