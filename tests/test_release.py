@@ -170,3 +170,27 @@ def test_browser_shows_no_tracebacks_and_sends_no_usage_stats() -> None:
     config = tomllib.loads(STREAMLIT_CONFIG.read_text(encoding="utf-8"))
     assert config["client"]["showErrorDetails"] == "none"
     assert config["browser"]["gatherUsageStats"] is False
+
+
+ROOT = Path(__file__).parent.parent
+
+
+def test_docker_publishes_the_app_on_this_computer_only() -> None:
+    compose = (ROOT / "compose.yaml").read_text(encoding="utf-8")
+    # Without 127.0.0.1, Docker opens the port to the whole network.
+    ports = [line.strip() for line in compose.splitlines() if ":8501:" in line]
+    assert ports == ['- "127.0.0.1:8501:8501"']
+    # Ollama's port stays inside Docker, reachable only by the app.
+    assert "11434:" not in compose
+
+
+def test_docker_image_holds_no_secrets_or_documents() -> None:
+    ignored = (ROOT / ".dockerignore").read_text(encoding="utf-8").splitlines()
+    for path in (".env", ".streamlit/secrets.toml", "data/", ".git/"):
+        assert path in ignored
+
+
+def test_docker_image_runs_as_a_normal_user() -> None:
+    dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
+    assert "\nUSER app\n" in dockerfile
+    assert "/_stcore/health" in dockerfile
