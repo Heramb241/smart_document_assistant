@@ -357,6 +357,36 @@ def test_idle_time_locks_confidential_documents_again(clock: FakeClock) -> None:
 
 
 @pytest.mark.usefixtures("password")
+def test_unlocking_again_ticks_confidential_documents_again() -> None:
+    upload("note.txt", b"hello")
+    upload_secret()
+    app = unlock(run_app())
+    [lock] = [b for b in app.sidebar.button if b.label.startswith("Lock")]
+    lock.click().run()
+    unlock(app)
+    assert {box.label: box.value for box in doc_boxes(app)} == {
+        "note.txt": True,
+        "secret.txt": True,
+    }
+
+
+@pytest.mark.usefixtures("password")
+def test_unlocking_after_idle_lock_ticks_confidential_documents(
+    clock: FakeClock,
+) -> None:
+    upload("note.txt", b"hello")
+    upload_secret()
+    app = unlock(run_app())
+    clock.now += 15 * 60 + 1
+    app.run()
+    unlock(app)
+    assert {box.label: box.value for box in doc_boxes(app)} == {
+        "note.txt": True,
+        "secret.txt": True,
+    }
+
+
+@pytest.mark.usefixtures("password")
 def test_too_many_wrong_passwords_block_unlocking() -> None:
     upload_secret()
     app = run_app()
