@@ -12,6 +12,7 @@ from core.errors import (
     NoTextError,
     ProviderUnavailableError,
     RegistryUnreadableError,
+    UnlockBlockedError,
     UnsupportedFileError,
 )
 from ui.components import error_message
@@ -250,3 +251,9 @@ def test_only_answers_are_escaped_in_the_history() -> None:
         "Where is https://e.com?",
         f"!\\[x\\](https:{WJ}//e.com/a.png)",
     ]
+
+
+def test_the_last_minute_of_a_lockout_reads_naturally() -> None:
+    assert error_message(UnlockBlockedError(1)) == (
+        "Too many wrong passwords. Try again in 1 minute."
+    )
