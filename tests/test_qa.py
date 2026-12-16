@@ -10,6 +10,7 @@ from langchain_core.callbacks import CallbackManagerForLLMRun
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, AIMessageChunk, BaseMessage
 from langchain_core.outputs import ChatGeneration, ChatGenerationChunk, ChatResult
+from ollama import ResponseError
 
 from core import qa, registry, vectorstore
 from core.config import Settings, get_settings
@@ -33,6 +34,8 @@ class FakeChat(BaseChatModel):
     replies: list[str]
     prompts: list[list[BaseMessage]] = []
     fail_after_words: int | None = None
+    # Fail the way Ollama does when its model runner stops during an answer.
+    fail_as_ollama: bool = False
     names: str = "NONE"
     name_prompts: list[str] = []
 
@@ -65,6 +68,8 @@ class FakeChat(BaseChatModel):
     ) -> Iterator[ChatGenerationChunk]:
         self.prompts.append(messages)
         for number, word in enumerate(self.replies.pop(0).split(" ")):
+            if number == self.fail_after_words and self.fail_as_ollama:
+                raise ResponseError("llama runner process has terminated")
             if number == self.fail_after_words:
                 raise httpx.ReadError("connection lost")
             yield ChatGenerationChunk(message=AIMessageChunk(content=word + " "))
@@ -166,6 +171,24 @@ def test_history_is_trimmed_to_six_messages(chat: FakeChat) -> None:
     assert [message.text for message in final[1:-1]] == [
         f"message {n}" for n in range(4, 10)
     ]
+
+
+def test_ollama_stopping_mid_answer_keeps_the_text_so_far(chat: FakeChat) -> None:
+    pdf = upload("sample.pdf")
+    chat.fail_after_words = 2
+    chat.fail_as_ollama = True
+    answer = answer_question(WARRANTY, [], [pdf.id])
+    assert "".join(answer.tokens) == "The warranty " + CUT_OFF_NOTE
+    assert answer.sources
+
+
+def test_ollama_failing_before_the_first_word_still_raises(chat: FakeChat) -> None:
+    pdf = upload("sample.pdf")
+    chat.fail_after_words = 0
+    chat.fail_as_ollama = True
+    answer = answer_question(WARRANTY, [], [pdf.id])
+    with pytest.raises(ResponseError):
+        list(answer.tokens)
 
 
 def test_no_passages_means_not_found_without_asking_the_model(

@@ -9,6 +9,7 @@ from typing import Literal
 from langchain_core.documents import Document
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage
+from ollama import ResponseError
 
 from core import terms, vectorstore
 from core.config import Settings, get_settings
@@ -188,10 +189,13 @@ def _stream(
                 if chunk.text:
                     started = True
                     yield chunk.text
-    except ProviderUnavailableError as error:
+    # Ollama reports a crash during the answer, such as a model runner that stops,
+    # as a ResponseError that provider_errors passes on unchanged.
+    except (ProviderUnavailableError, ResponseError) as error:
         if not started:
             raise
-        logger.warning("Answer stream stopped: %s", type(error.__cause__).__name__)
+        cause = error.__cause__ or error
+        logger.warning("Answer stream stopped: %s", type(cause).__name__)
         yield CUT_OFF_NOTE
 
 
