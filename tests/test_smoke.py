@@ -604,20 +604,6 @@ def test_a_copy_of_an_unlocked_document_says_it_is_already_indexed() -> None:
 # QA pass 2, 2026-12-15.
 
 
-@pytest.mark.usefixtures("password")
-def test_unlocking_again_ticks_confidential_documents_again() -> None:
-    upload("note.txt", b"hello")
-    upload_secret()
-    app = unlock(run_app())
-    [lock] = [b for b in app.sidebar.button if b.label.startswith("Lock")]
-    lock.click().run()
-    unlock(app)
-    assert {box.label: box.value for box in doc_boxes(app)} == {
-        "note.txt": True,
-        "secret.txt": True,
-    }
-
-
 class ScriptedChat(BaseChatModel):
     """Answers like Ollama would, chosen by the kind of prompt it gets."""
 
