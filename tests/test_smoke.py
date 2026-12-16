@@ -21,6 +21,7 @@ from core.errors import NoTextError, ProviderUnavailableError
 from core.ingest import process_file
 from core.prompts import NAMES_PROMPT, REWRITE_PROMPT
 from core.qa import AnswerStream, ChatTurn, Source
+from ui.components import _escape
 
 ROOT = Path(__file__).parent.parent
 
@@ -667,3 +668,92 @@ def test_journey_two_documents_answer_name_check_and_not_found(
         'Did you mean "Priya Raman"?'
     )
     assert not reply.expander  # No sources under a not-found reply.
+
+
+# QA pass 3, 2026-12-16. Tests marked xfail show bugs found in that pass. They are
+# strict, so a fix makes them pass and the run fails until the mark is removed.
+
+
+def test_a_temperature_above_one_from_env_still_shows_the_settings(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("TEMPERATURE", "1.5")
+    get_settings.cache_clear()
+    app = run_app()
+    [temperature] = [s for s in app.sidebar.slider if s.label == "Temperature"]
+    assert temperature.value == 1.5
+    assert app.session_state["settings_override"] is None
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="Tagging a document confidential while locked hides it from the library "
+    "but leaves answers and sources quoting it in the chat",
+)
+@pytest.mark.usefixtures("password")
+def test_tagging_a_document_while_locked_clears_answers_that_quote_it(
+    answers: FakeAnswers,
+) -> None:
+    upload("other.txt", b"other")
+    doc_id = upload("note.txt", b"hello")
+    app = run_app()
+    app.chat_input[0].set_value("What is in the note?").run()
+    assert doc_id in answers.calls[0][2]
+
+    app.sidebar.toggle(key=f"confidential-{doc_id}").set_value(True).run()
+    assert doc_names(app) == {"other.txt"}
+    assert not app.chat_message
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="Tagging a document while locked keeps its answers in the history that "
+    "is sent with the next question",
+)
+@pytest.mark.usefixtures("password")
+def test_tagging_a_document_while_locked_drops_it_from_the_history(
+    answers: FakeAnswers,
+) -> None:
+    upload("other.txt", b"other")
+    doc_id = upload("note.txt", b"hello")
+    app = run_app()
+    app.chat_input[0].set_value("What is in the note?").run()
+    app.sidebar.toggle(key=f"confidential-{doc_id}").set_value(True).run()
+    app.chat_input[0].set_value("And the other one?").run()
+    assert answers.calls[1][1] == 0
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="A question of only spaces shows an empty bubble and 'Something went "
+    "wrong', and logs a traceback",
+)
+def test_a_question_of_only_spaces_is_ignored() -> None:
+    upload("note.txt", b"hello")
+    app = run_app()
+    app.chat_input[0].set_value("   ").run()
+    assert not app.chat_message
+    assert not app.error
+
+
+@pytest.mark.xfail(
+    strict=True, reason='The library says "1 chunks" for a document with one chunk'
+)
+def test_one_chunk_reads_naturally() -> None:
+    upload("note.txt", b"hello")
+    app = run_app()
+    details = [caption.value for caption in app.sidebar.caption]
+    assert details[0].startswith("1 chunk · ")
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="File names are drawn as markdown, so __draft__ shows bold and [v2](x) "
+    "becomes a link",
+)
+def test_file_names_are_shown_as_written() -> None:
+    name = "Price __draft__ [v2](x).txt"
+    upload(name, b"The price went up.")
+    app = run_app()
+    [box] = doc_boxes(app)
+    assert box.label == _escape(name)
