@@ -12,6 +12,8 @@ data/
     └── meta.json     which embedding model built the index
 ```
 
+In Docker, the same files live in the `app-data` volume at `/app/data` instead. See [Running with Docker](Running-with-Docker.md).
+
 Chat history isn't stored. It lives in the browser session and is gone when you close the tab.
 
 ## The database

@@ -5,7 +5,7 @@ Each message below is exactly what the app shows, followed by what usually cause
 ## Ollama
 
 ### "Can't reach Ollama at localhost:11434. Start it with `ollama serve`."
-Ollama isn't running, or `OLLAMA_BASE_URL` in `.env` points somewhere else. Start Ollama and reload the page.
+Ollama isn't running, or `OLLAMA_BASE_URL` in `.env` points somewhere else. Start Ollama and reload the page. In Docker the address is `host.docker.internal:11434` or `ollama:11434` instead. See [Running with Docker](Running-with-Docker.md#if-it-doesnt-work).
 
 ### "Ollama doesn't have the model bge-m3. Pull it with `ollama pull bge-m3`."
 The model named in `.env` or the settings panel hasn't been downloaded. Run the command from the message. `ollama list` shows what you have.

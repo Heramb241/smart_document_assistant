@@ -41,6 +41,8 @@ streamlit run app.py
 
 Streamlit opens the app in your browser. Make sure Ollama is running first. If it isn't, the app says "Can't reach Ollama at localhost:11434. Start it with `ollama serve`."
 
+To run it in Docker instead, see [Running with Docker](Running-with-Docker.md).
+
 ## Ask your first question
 
 1. Drop a file into the upload box in the sidebar. The status box steps through Reading, Splitting and Embedding, then the file shows up in the Documents list, already ticked.

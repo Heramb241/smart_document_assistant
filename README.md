@@ -40,6 +40,8 @@ Open http://localhost:8501. Stop it with `docker compose down`.
 - **Password.** `.streamlit/secrets.toml` and `.env` are kept out of the image (`.dockerignore`). In Docker, put `APP_PASSWORD` in `.env`, which compose passes in when the container starts.
 - **After a code change,** run `docker compose up -d --build` again.
 
+More detail, including what to do when it doesn't start: [wiki/Running-with-Docker.md](wiki/Running-with-Docker.md).
+
 ## Changing models
 
 Pull any model first, for example `ollama pull qwen3:1.7b` for chat and `ollama pull nomic-embed-text` for embeddings. These two meet the targets in PRD section 6 on a 16 GB laptop. Bigger models such as `qwen2.5:7b` need more free memory and answer much more slowly. `ollama list` shows what you have.

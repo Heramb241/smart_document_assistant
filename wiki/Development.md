@@ -67,6 +67,10 @@ Pinned versions are in `requirements.txt`. LangChain changes its import paths of
 - Keep commits small, one change each, with messages like `fix: short summary`. The prefixes are `feat`, `fix`, `refactor`, `test`, `docs` and `chore`.
 - Never commit `.env` or `data/`.
 
+## Docker files
+
+`Dockerfile` builds the app image, `compose.yaml` runs it, and `.dockerignore` keeps secrets and documents out of the image. `tests/test_release.py` checks that the port is published on 127.0.0.1 only, that `.env`, `secrets.toml` and `data/` are ignored, and that the image doesn't run as root. If you add a file with secrets or user data, add it to `.dockerignore` too.
+
 ## What's out of scope for now
 
-These are listed in `PRD.md` as later work: user accounts, OCR for scans, saved chat history, web and cloud-drive sources, understanding tables and images, hybrid keyword and vector search, rerankers, cloud model providers, and Docker. Some of them would change the architecture, so check with the project owner before starting one.
+These are listed in `PRD.md` as later work: user accounts, OCR for scans, saved chat history, web and cloud-drive sources, understanding tables and images, hybrid keyword and vector search, rerankers, cloud model providers, and cloud hosting. Running locally in Docker is supported (see [Running with Docker](Running-with-Docker.md)). Some of them would change the architecture, so check with the project owner before starting one.
