@@ -66,13 +66,18 @@ def test_blank_password_means_none_and_a_set_one_is_hidden(
     assert "hunter22" not in repr(settings) and "hunter22" not in str(settings)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="Bug: a password of only spaces counts as set, so a slip in .env "
-    "turns on tagging with a password nobody meant to choose",
-)
+@pytest.mark.parametrize("value", ["   ", "\t", " \n "])
 def test_a_password_of_only_spaces_means_none(
+    monkeypatch: pytest.MonkeyPatch, value: str
+) -> None:
+    monkeypatch.setenv("APP_PASSWORD", value)
+    assert Settings().app_password is None
+
+
+def test_spaces_around_a_real_password_are_kept(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setenv("APP_PASSWORD", "   ")
-    assert Settings().app_password is None
+    monkeypatch.setenv("APP_PASSWORD", " hunter22 ")
+    settings = Settings()
+    assert settings.app_password is not None
+    assert settings.app_password.get_secret_value() == " hunter22 "
