@@ -106,6 +106,12 @@ def select_new_documents(ready_ids: list[str]) -> None:
     set_selected_doc_ids(selected_doc_ids() + new)
 
 
+def forget_documents(doc_ids: list[str]) -> None:
+    """Treat these documents as unseen, so they are ticked when they show again."""
+    known = cast(set[str], st.session_state[_KNOWN])
+    known.difference_update(doc_ids)
+
+
 def is_unlocked() -> bool:
     """Return True if confidential documents are unlocked in this session."""
     return cast(bool, st.session_state[_UNLOCKED])

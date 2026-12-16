@@ -362,6 +362,36 @@ def test_idle_time_locks_confidential_documents_again(clock: FakeClock) -> None:
 
 
 @pytest.mark.usefixtures("password")
+def test_unlocking_again_ticks_confidential_documents_again() -> None:
+    upload("note.txt", b"hello")
+    upload_secret()
+    app = unlock(run_app())
+    [lock] = [b for b in app.sidebar.button if b.label.startswith("Lock")]
+    lock.click().run()
+    unlock(app)
+    assert {box.label: box.value for box in doc_boxes(app)} == {
+        "note.txt": True,
+        "secret.txt": True,
+    }
+
+
+@pytest.mark.usefixtures("password")
+def test_unlocking_after_idle_lock_ticks_confidential_documents(
+    clock: FakeClock,
+) -> None:
+    upload("note.txt", b"hello")
+    upload_secret()
+    app = unlock(run_app())
+    clock.now += 15 * 60 + 1
+    app.run()
+    unlock(app)
+    assert {box.label: box.value for box in doc_boxes(app)} == {
+        "note.txt": True,
+        "secret.txt": True,
+    }
+
+
+@pytest.mark.usefixtures("password")
 def test_too_many_wrong_passwords_block_unlocking() -> None:
     upload_secret()
     app = run_app()
@@ -575,11 +605,6 @@ def test_a_copy_of_an_unlocked_document_says_it_is_already_indexed() -> None:
 
 
 @pytest.mark.usefixtures("password")
-@pytest.mark.xfail(
-    strict=True,
-    reason="Bug: after lock and unlock, confidential documents come back unticked, "
-    "so the next question silently leaves them out",
-)
 def test_unlocking_again_ticks_confidential_documents_again() -> None:
     upload("note.txt", b"hello")
     upload_secret()
